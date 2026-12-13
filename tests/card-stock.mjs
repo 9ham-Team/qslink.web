@@ -70,6 +70,7 @@ export async function testCardStock() {
     });
     await assert.rejects(call(exchanges.routes, '/api/cards/:cardId/exchanges', { viewer: 'stranger', body: { contactName: 'Test', address: { name: 'Test', line1: 'Test', city: 'Test' } } }), err => err.code === 'OUT_OF_STOCK');
     await call(exchanges.routes, '/api/exchanges/:id/complete', { id: approved.id });
+    await call(exchanges.routes, '/api/exchanges/:id/complete', { id: approved.id, viewer: approved.fromUserId });
     assert.equal((await read()).card.stock, 0, 'completion does not deduct twice');
     await stock(2);
     assert.equal((await second.transaction(unit => unit.data.cards[0])).stock, 2, 'stock persists across database instances');

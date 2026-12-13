@@ -8,6 +8,8 @@
  *   管理员全部可见。
  */
 
+const { receiptStats, receiptView } = require('./exchange-receipts');
+
 function findUser(db, id) {
   return db.data.users.find((user) => user.id === id) || null;
 }
@@ -53,6 +55,7 @@ function publicUser(db, user) {
     avatarColor: user.avatarColor,
     role: user.role,
     joinedAt: user.createdAt,
+    receiptStats: receiptStats(db)(user.id),
     stats: {
       cards: stats.cards,
       likesReceived: stats.likesReceived,
@@ -175,6 +178,7 @@ function cardPublic(db, card, viewer, options = {}) {
 function cardDetail(db, card, viewer) {
   const privileged = !!viewer && (viewer.id === card.ownerId || viewer.role === 'admin');
   const base = cardPublic(db, card, viewer, { contest: privileged });
+  base.owner.receiptStats = receiptStats(db)(card.ownerId);
   if (privileged) {
     const work = db.data.contestWorks.find((item) => item.cardId === card.id && item.active);
     const entry = work && db.find('contestEntries', (item) => item.id === work.entryId);
@@ -222,10 +226,11 @@ function exchangeCardBrief(db, card) {
   };
 }
 
-function exchangeUserBrief(user) {
+function exchangeUserBrief(user, stats) {
   if (!user) return null;
   return {
     id: user.id,
+    receiptStats: stats(user.id),
     username: user.username,
     displayName: user.displayName,
     callSign: user.callSign || '',
@@ -237,7 +242,7 @@ function exchangeUserBrief(user) {
  * ExchangeItem。direction 由当前请求者视角决定（incoming/outgoing/admin）。
  * 地址可见性：管理员全部可见；参与者仅在 approved/completed 后可见。
  */
-function exchangeItem(db, exchange, viewer) {
+function exchangeItem(db, exchange, viewer, stats = receiptStats(db)) {
   const card = findCard(db, exchange.cardId);
   const fromUser = findUser(db, exchange.fromUserId);
   const toUser = findUser(db, exchange.toUserId);
@@ -270,8 +275,9 @@ function exchangeItem(db, exchange, viewer) {
     preferredCardTitle: exchange.preferredCardTitle || null,
     preferredCard: preferred && preferred.ownerId === exchange.fromUserId && preferred.status === 'approved' && preferredOwner && preferredOwner.status !== 'banned'
       ? exchangeCardBrief(db, preferred) : null,
-    fromUser: exchangeUserBrief(fromUser),
-    toUser: exchangeUserBrief(toUser),
+    ...receiptView(exchange, direction, direction === 'outgoing' ? toUser : fromUser),
+    fromUser: exchangeUserBrief(fromUser, stats),
+    toUser: exchangeUserBrief(toUser, stats),
     fromAddress: addressesVisible ? exchange.fromAddress || null : null,
     toAddress: addressesVisible ? (toUser && toUser.address ? toUser.address : null) : null,
   };

@@ -314,8 +314,8 @@ test('exchange request modal, exchanges management, and logbook flows work end-t
   const pendingCards = page.locator('.f-exchanges[data-vue3="exchanges"] article.f-ex', { hasText: `E2E Limited Card ${suffix}` });
   await expect(pendingCards).toHaveCount(2);
 
-  // Approve first pending exchange
-  await pendingCards.first().locator('[data-ex-act="approve"]').click();
+  // Approve the second requester explicitly so both parties can sign below.
+  await pendingCards.filter({ hasText: 'Second request' }).locator('[data-ex-act="approve"]').click();
   const dialogs = page.locator('[data-vue3="dialog"] .modal');
   await expect(dialogs.first()).toBeVisible();
   await expect(dialogs.first().locator('.btn-primary')).toBeEnabled();
@@ -359,8 +359,36 @@ test('exchange request modal, exchanges management, and logbook flows work end-t
   await approvedCardItem.locator('[data-ex-act="complete"]').click();
   await page.locator('[data-vue3="dialog"] .modal .btn-primary').click();
 
+  await expect(approvedCardItem.locator('.f-ex-progress')).toContainText('我已签收');
+  await expect(approvedCardItem.locator('[data-ex-act="complete"]')).toHaveCount(0);
+  await checkNoOverflow(page);
+  await page.evaluate(session => {
+    window.__appTest.api.setToken(session.token);
+    window.__appTest.setUser(session.user);
+    window.__appTest.navigate('/dashboard/exchanges?box=outgoing&status=approved');
+  }, requester2);
+  await expect(approvedCardItem.locator('.f-ex-progress')).toContainText('对方已确认签收');
+  await approvedCardItem.getByRole('button', { name: '确认签收' }).click();
+  await dialogs.first().getByRole('button', { name: '确认签收' }).click();
+  await expect(approvedCardItem).toHaveCount(0);
   await page.locator('.f-exchanges[data-vue3="exchanges"] [data-status="completed"]').click();
+  await expect(approvedCardItem.locator('.f-ex-progress .is-signed')).toHaveCount(2);
+  await approvedCardItem.locator('.f-ex-receipt summary').click();
+  const id = await approvedCardItem.getAttribute('data-ex-id');
+  const contact = await approvedCardItem.locator('.f-ex-receipt a').getAttribute('href');
+  expect(contact).toMatch(/^mailto:services@9ham\.net\?subject=/);
+  expect(decodeURIComponent(contact)).toContain(id);
+  const totals = await approvedCardItem.locator('.f-receipt-stats b').innerText();
+  await page.goto('/space/' + owner.user.uid);
+  await expect(page.locator('.g-space__stats .f-receipt-stats b')).toHaveText(totals);
+  await page.goBack();
   await expect(page.locator('.f-exchanges[data-vue3="exchanges"] article.f-ex', { hasText: `E2E Limited Card ${suffix}` })).toHaveCount(1);
+
+  await page.goto('/dashboard');
+  const notice = page.locator('.f-dash-receipts a', { hasText: `E2E Limited Card ${suffix}` });
+  await expect(notice).toContainText('已确认收到你寄出的卡片');
+  await notice.click();
+  await expect(page).toHaveURL(/exchanges\?box=outgoing/);
 
   // 6. Mobile viewport + reduced motion + English i18n check
   await page.setViewportSize({ width: 375, height: 812 });

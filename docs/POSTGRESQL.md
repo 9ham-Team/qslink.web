@@ -132,3 +132,9 @@ TQ8 文件导入沿用 schema 11，details.source 新增 tq8 标记；不增加�
 `021_contest_auto_entry.sql` 为 cards 增加可空布尔 `contestOptIn` 和文本 `contestDescription`；数据库约束要求勾选自动参赛时说明长度 1–2000。历史卡片保持 NULL，按未勾选处理，不自动补报名。自动参赛作品仍写入 `contestWorks`，与手动报名共用每届 2 件上限；卡片审核通过时在同一写事务内创建或更新作品，取消勾选则停用对应作品。说明随卡片审核，仅在卡片 approved 且报名全部由自动参赛作品组成时整份报名通过；混合手动作品时保留报名审核状态。
 
 schema 升至 21 后旧程序拒绝启动；迁移只新增列和约束，不修改既有卡片或赛事作品。回退需停写并恢复迁移前数据库及匹配程序，仅换旧镜像不能撤销 schema；恢复旧备份会丢失其后的卡片与赛事写入。
+
+## 023：换卡签收
+
+`023_exchange_receipts.sql` 为 exchanges 增加可空的 receiptPolicy、fromReceivedAt / toReceivedAt 和 fromRemindedAt / toRemindedAt。from 是申请人，to 是卡片主人。新申请写入策略版本 1；历史申请、演示数据及旧 JSON 导入保留 NULL，不推断签收、不追溯提醒、邮箱互显或统计。历史已完成状态不变。新规则下 completed 要求双方均有签收时间。提醒与签收使用现有跨进程写锁，不另存邮箱，发信在事务外执行。
+
+升级自动迁移到 schema 23。旧程序遇到更高版本会拒绝启动，回退需要停写并恢复匹配的迁移前数据库和程序；仅切换镜像不能撤销迁移，恢复旧备份可能丢失后续签收与投递标记。

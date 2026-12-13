@@ -1452,7 +1452,9 @@ async function phaseExchangesApprove() {
     const approved = await api('POST', `/api/exchanges/${id}/approve`, { token: needUser('owner').token, body: { confirmNoCards: true } });
     expectStatus(approved, 200, 'approve later application');
     const completed = await api('POST', `/api/exchanges/${id}/complete`, { token: needUser('u4').token });
-    expectStatus(completed, 200, 'complete later exchange independently');
+    expectStatus(completed, 200, 'confirm applicant receipt independently');
+    expectEqual(completed.json.exchange.status, 'approved', 'still awaiting owner', completed);
+    expectStatus(await api('POST', `/api/exchanges/${id}/complete`, { token: needUser('owner').token }), 200, 'owner confirms');
     for (const key of ['e2', 'e3']) {
       const res = await api('GET', `/api/exchanges/${needExchange(key).id}`, { token: needUser('owner').token });
       expectEqual(res.json.exchange.status, 'approved', 'other exchange remains active', res);
@@ -1553,10 +1555,17 @@ async function phaseExchangesLifecycle() {
     exchanges.e6 = res.json.exchange;
   });
 
-  await test('exchanges: participant completes approved exchange -> completed with addresses', async () => {
+  await test('exchanges: each side confirms its own receipt -> completed with addresses', async () => {
     const u3 = needUser('u3');
     const e6 = needExchange('e6');
-    const res = await api('POST', `/api/exchanges/${e6.id}/complete`, { token: u3.token });
+    const path = `/api/exchanges/${e6.id}/complete`;
+    expectStatus(await api('POST', path, { token: needUser('u2').token }), 403, 'outsider cannot sign');
+    const first = await api('POST', path, { token: u3.token, body: { toReceivedAt: new Date().toISOString() } });
+    expectStatus(first, 200, 'first receipt');
+    expectEqual(first.json.exchange.status, 'approved', 'one signature is insufficient', first);
+    expectEqual(first.json.exchange.receipt.peerAt, null, 'cannot sign for peer', first);
+    const res = await api('POST', path, { token: needUser('owner').token });
+    expectEqual(res.json.exchange.receipt.peerAt, first.json.exchange.receipt.mineAt, 'opposite perspective', res);
     expectStatus(res, 200, 'POST /api/exchanges/:id/complete');
     expectEqual(res.json.exchange.status, 'completed', 'completed status', res);
     expectObject(res.json.exchange.fromAddress, 'completed fromAddress', res);
