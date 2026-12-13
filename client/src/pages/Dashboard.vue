@@ -13,6 +13,7 @@ import type {
   CardVue3,
   ExchangeItemVue3,
   OverviewStatsVue3,
+  ReceiptNotice,
   PublicUserVue3,
   SelfUserVue3,
 } from '../contracts';
@@ -36,6 +37,7 @@ const canJudgeContest = ref(false);
 const stats = ref<OverviewStatsVue3 | null>(null);
 const pendingItems = ref<ExchangeItemVue3[]>([]);
 const recentCards = ref<CardVue3[]>([]);
+const recentReceipts = ref<ReceiptNotice[]>([]);
 const loading = ref(true);
 const loadError = ref('');
 const busyRowId = ref<string | null>(null);
@@ -161,6 +163,7 @@ function clearPrivateState() {
   stats.value = null;
   pendingItems.value = [];
   recentCards.value = [];
+  recentReceipts.value = [];
   loading.value = false;
   loadError.value = '';
 }
@@ -201,6 +204,7 @@ async function loadOverview() {
     pendingItems.value = (Array.isArray(data?.recentIncoming) ? data.recentIncoming : [])
       .filter(item => item && item.status === 'pending')
       .slice(0, 3);
+    recentReceipts.value = data.recentReceipts || [];
     recentCards.value = Array.isArray(data?.recentCards) ? data.recentCards.slice(0, 3) : [];
     loading.value = false;
     await nextTick();
@@ -211,6 +215,7 @@ async function loadOverview() {
     stats.value = null;
     pendingItems.value = [];
     recentCards.value = [];
+    recentReceipts.value = [];
     canJudgeContest.value = false;
     const message = err instanceof Error && err.message ? err.message : props.services.t('加载失败');
     loadError.value = message;
@@ -428,6 +433,14 @@ onBeforeUnmount(() => {
           <span class="f-stat-arrow"><IconVue3 name="arrow-right" :size="16" /></span>
         </a>
       </template>
+    </section>
+
+    <section v-if="recentReceipts.length" class="f-panel f-dash-receipts">
+      <h2 class="f-panel-title">{{ services.t('最近的签收通知') }}</h2>
+      <a v-for="notice in recentReceipts" :key="notice.id" :href="'/dashboard/exchanges?box=' + notice.box" data-link>
+        <span>{{ services.t('{name} 已确认收到你寄出的卡片', { name: notice.peerName }) }} · {{ notice.cardTitle }}</span>
+        <time :datetime="notice.receivedAt">{{ services.timeAgo(notice.receivedAt) }}</time>
+      </a>
     </section>
 
     <div class="f-dash-cols">

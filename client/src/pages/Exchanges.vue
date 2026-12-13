@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiptStats from '../components/ReceiptStats.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
 import DialogVue3 from '../components/Dialog.vue';
@@ -325,13 +326,14 @@ async function submitConfirmDialog() {
       props.services.toast(t('已撤回换卡申请'), 'info');
       void loadExchanges();
     } else {
-      await props.services.completeExchange(current.exchange.id, controller.signal);
+      const { exchange } = await props.services.completeExchange(current.exchange.id, controller.signal);
       if (!isSessionValid(epoch)) return;
       confirmSubmitting.value = false;
       confirmDialog.value = null;
       busyRowId.value = null;
-      props.services.toast(t('已标记完成，感谢这次电波相遇'), 'success');
-      props.services.celebrate(window.innerWidth / 2, window.innerHeight / 3);
+      const finished = exchange.status === 'completed';
+      props.services.toast(finished ? t('双方均已签收，换卡完成') : t('已确认签收，等待对方签收'), 'success');
+      if (finished) props.services.celebrate(window.innerWidth / 2, window.innerHeight / 3);
       void loadExchanges();
     }
   } catch (err) {
@@ -414,6 +416,7 @@ onBeforeUnmount(() => {
       <div class="page-head-main">
         <span class="eyebrow">CARD EXCHANGES</span>
         <h1 class="page-title">{{ t('换卡申请') }}</h1>
+        <ReceiptStats :stats="counts.receiptStats" :t="t" />
         <p class="page-desc">{{ t('处理收到的换卡申请，跟进你发出的申请；达成交换后双方地址互相可见。') }}</p>
       </div>
       <div class="page-actions">
@@ -620,6 +623,8 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
+            <ReceiptStats :stats="counterpartOf(ex)?.receiptStats" :t="t" />
+
             <ExchangeContactLogsVue3
               :logs="ex.selectedContactLogs"
               :direction="ex.direction"
@@ -726,8 +731,32 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <div v-if="ex.receipt" class="f-ex-receipt">
+              <div class="f-ex-progress">
+                <span :class="{ 'is-signed': ex.receipt.mineAt }">
+                  {{ ex.receipt.mineAt ? t('我已签收') : t('我未签收') }}
+                  <time v-if="ex.receipt.mineAt" :datetime="ex.receipt.mineAt">{{ services.formatDate(ex.receipt.mineAt) }}</time>
+                </span>
+                <span :class="{ 'is-signed': ex.receipt.peerAt }">
+                  {{ ex.receipt.peerAt ? t('对方已确认签收') : t('对方未签收') }}
+                  <time v-if="ex.receipt.peerAt" :datetime="ex.receipt.peerAt">{{ services.formatDate(ex.receipt.peerAt) }}</time>
+                </span>
+              </div>
+              <p v-if="!ex.receiptPolicy">{{ t('历史申请可以补签，不计入公开统计，不发送逾期提醒或共享邮箱。') }}</p>
+              <p v-else-if="ex.receipt.peerEmail">
+                {{ t('已满 30 天，仅限本次换卡联系。对方邮箱：') }}
+                <b>{{ ex.receipt.peerEmail }}</b>
+              </p>
+              <details>
+                <summary>{{ t('签收有争议？') }}</summary>
+                <p>{{ t('请保留完整可查的信件条码、投递记录或其他送达证据，附上换卡编号向客服申诉。') }}</p>
+                <p>{{ t('换卡编号：') }}{{ ex.id }}</p>
+                <a class="f-ex-preference-link" :href="'mailto:services@9ham.net?subject=' + encodeURIComponent(t('换卡签收申诉') + ' ' + ex.id)">services@9ham.net</a>
+              </details>
+            </div>
+
             <div
-              v-if="(ex.direction === 'incoming' && ex.status === 'pending') || (ex.direction === 'outgoing' && ex.status === 'pending') || ex.status === 'approved'"
+              v-if="ex.status === 'pending' || (ex.status === 'approved' && !ex.receipt?.mineAt)"
               class="f-ex-actions"
             >
               <template v-if="ex.direction === 'incoming' && ex.status === 'pending'">
@@ -761,14 +790,14 @@ onBeforeUnmount(() => {
                 <IconVue3 name="x" :size="15" />{{ t('撤回申请') }}
               </button>
               <button
-                v-if="ex.status === 'approved'"
+                v-if="ex.status === 'approved' && !ex.receipt?.mineAt"
                 class="btn btn-sm btn-primary"
                 type="button"
                 data-ex-act="complete"
                 :disabled="busyRowId === ex.id"
                 @click="openCompleteConfirm(ex)"
               >
-                <IconVue3 name="check-circle" :size="15" />{{ t('标记完成') }}
+                <IconVue3 name="check-circle" :size="15" />{{ t('确认签收') }}
               </button>
             </div>
           </div>
@@ -794,7 +823,7 @@ onBeforeUnmount(() => {
 
     <DialogVue3
       v-if="confirmDialog"
-      :title="confirmDialog.type === 'cancel' ? t('撤回换卡申请') : t('标记换卡完成')"
+      :title="confirmDialog.type === 'cancel' ? t('撤回换卡申请') : t('确认签收')"
       :t="t"
       :busy="confirmSubmitting"
       size="sm"
@@ -804,12 +833,12 @@ onBeforeUnmount(() => {
         {{
           confirmDialog.type === 'cancel'
             ? t('撤回后对方将看不到这条申请，你可以稍后重新申请。确定撤回吗？')
-            : t('确认你与「') + personLabelVue3(counterpartOf(confirmDialog.exchange), t) + t('」都已经寄出并收到卡片了吗？标记后将记录这段通联。')
+            : t('你已收到 {name} 寄来的实体卡片吗？确认后将通知对方，且无法撤销。', { name: personLabelVue3(counterpartOf(confirmDialog.exchange), t) })
         }}
       </p>
       <template #actions>
         <button class="btn btn-ghost" type="button" :disabled="confirmSubmitting" @click="closeConfirmDialog">
-          {{ confirmDialog.type === 'cancel' ? t('保留申请') : t('还没完成') }}
+          {{ confirmDialog.type === 'cancel' ? t('保留申请') : t('还没收到') }}
         </button>
         <button
           class="btn"
@@ -818,7 +847,7 @@ onBeforeUnmount(() => {
           :disabled="confirmSubmitting"
           @click="submitConfirmDialog"
         >
-          {{ confirmDialog.type === 'cancel' ? t('撤回申请') : t('标记完成') }}
+          {{ confirmDialog.type === 'cancel' ? t('撤回申请') : t('确认签收') }}
         </button>
       </template>
     </DialogVue3>

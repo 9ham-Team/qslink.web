@@ -1,4 +1,10 @@
+export interface ReceiptStats {
+  received: number;
+  confirmed: number;
+}
+
 export interface PublicUserVue3 {
+  receiptStats?: ReceiptStats;
   id?: string;
   uid: string;
   username?: string;
@@ -221,6 +227,7 @@ export interface AddressVue3 {
 }
 
 export interface SelfUserVue3 extends AuthUserVue3 {
+  receiptStats?: ReceiptStats;
   email?: string;
   avatarColor?: string;
   bio?: string;
@@ -277,6 +284,8 @@ export interface ExchangeCardBriefVue3 {
 }
 
 export interface ExchangeItemVue3 {
+  receiptPolicy?: boolean;
+  receipt?: { mineAt: string | null; peerAt: string | null; peerEmail?: string };
   id: string;
   status: 'pending' | 'approved' | 'rejected' | 'completed' | 'cancelled' | string;
   direction?: 'incoming' | 'outgoing' | 'admin' | string;
@@ -297,7 +306,16 @@ export interface ExchangeItemVue3 {
   decidedAt?: string | null;
 }
 
+export interface ReceiptNotice {
+  id: string;
+  box: 'incoming' | 'outgoing';
+  receivedAt: string;
+  peerName: string;
+  cardTitle: string;
+}
+
 export interface OverviewResponseVue3 {
+  recentReceipts?: ReceiptNotice[];
   user: SelfUserVue3;
   canJudgeContest?: boolean;
   stats: OverviewStatsVue3;
@@ -404,6 +422,7 @@ export interface CardManageServicesVue3 extends ServicesVue3 {
 }
 
 export interface ExchangeCountsVue3 {
+  receiptStats?: ReceiptStats;
   incomingPending?: number;
   outgoingPending?: number;
   total?: number;

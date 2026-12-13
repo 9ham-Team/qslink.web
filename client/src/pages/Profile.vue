@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiptStats from '../components/ReceiptStats.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
 import IconVue3 from '../components/Icon.vue';
@@ -1029,6 +1030,7 @@ onBeforeUnmount(() => {
             <span><b data-stat="likes">{{ services.formatNumber(statLikes) }}</b><small>{{ services.t('获赞') }}</small></span>
             <span><b data-stat="exchanges">{{ services.formatNumber(statExchanges) }}</b><small>{{ services.t('换卡') }}</small></span>
           </div>
+          <ReceiptStats :stats="summaryUser.receiptStats" :t="services.t" />
           <div class="f-summary-meta">
             <span><IconVue3 name="mail" :size="14" />{{ summaryUser.email || '—' }}</span>
             <span>

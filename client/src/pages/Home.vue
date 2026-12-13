@@ -162,7 +162,7 @@ const steps = [
   {
     title: '互寄，完成交换',
     href: '/dashboard/exchanges',
-    desc: '双方同意后即可查看地址、邮寄卡片，在电波之外留下可触的纪念。',
+    desc: '双方同意后互寄卡片，收到后各自确认签收。双方都签收，交换即完成。',
     badge: '73!',
     badgeTone: 'badge-mint',
   },

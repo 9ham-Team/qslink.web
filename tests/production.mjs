@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { fixture } from './helpers/database.mjs';
 import { withLegalConsent } from './helpers/legal.mjs';
 import './profile-address.mjs';
+import './exchange-receipts.mjs';
 import './i18n.mjs';
 import './contest-page.mjs';
 import './judging-page.mjs';
@@ -655,7 +656,35 @@ test('approve/reject notify only the applicant after commit; repeated decisions 
   }
   const decide = (id, status, target = app, token = owner.token, body = { confirmNoCards: true }) => request(target.base,
     `/api/exchanges/${id}/${status === 'approved' ? 'approve' : 'reject'}`, { token, method: 'POST', body });
-  const complete = id => request(app.base, `/api/exchanges/${id}/complete`, { token: owner.token, method: 'POST', body: {} });
+  const complete = async id => {
+    const path = `/api/exchanges/${id}/complete`;
+    const before = app.exchangeMails.length;
+    const sign = token => request(app.base, path, { token, method: 'POST', body: {} });
+    const [first, retry] = await Promise.all([sign(owner.token), sign(owner.token)]);
+    const ex = (await first.json()).exchange;
+    assert.equal(ex.status, 'approved');
+    assert.ok(ex.receipt.mineAt);
+    assert.deepEqual(ex.receipt, (await retry.json()).exchange.receipt);
+    assert.equal(ex.fromUser.receiptStats.received, ex.fromUser.receiptStats.confirmed);
+    assert.equal(ex.toUser.receiptStats.received, ex.toUser.receiptStats.confirmed - 1);
+    await waitMails(app, before + 1);
+    const finished = await sign(applicant.token);
+    assert.equal((await finished.clone().json()).exchange.status, 'completed');
+    await waitMails(app, before + 2);
+    const receipts = app.exchangeMails.slice(before);
+    assert.deepEqual(receipts.map(mail => mail.email), [applicant.user.email, owner.user.email]);
+    assert.ok(receipts.every(mail => mail.notification.kind === 'receipt' && mail.committed));
+    assert.ok(!JSON.stringify(receipts).includes('Private'));
+    const overview = await (await request(app.base, '/api/me/overview', { token: owner.token })).json();
+    assert.equal(overview.recentReceipts[0].id, id);
+    assert.equal(overview.recentReceipts[0].box, 'incoming');
+    assert.equal(overview.recentReceipts[0].peerName, applicant.user.displayName);
+    assert.ok(!JSON.stringify(overview.recentReceipts).includes('@'));
+    const profile = await (await request(app.base, '/api/public/spaces/' + owner.user.uid)).json();
+    assert.equal(profile.user.receiptStats.received, ex.toUser.receiptStats.confirmed);
+    assert.equal(profile.user.receiptStats.confirmed, ex.toUser.receiptStats.confirmed);
+    return finished;
+  };
   async function waitMails(target, count) {
     for (let i = 0; i < 100 && target.exchangeMails.length < count; i++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(target.exchangeMails.length, count);
@@ -1001,6 +1030,7 @@ test('concurrent registration and independent exchange approvals remain atomic a
   assert.ok((await ownExchange.json()).exchange.toAddress);
   assert.equal((await request(a.base, `/api/exchanges/${ids[0]}`, { token: later.token })).status, 403, 'another applicant cannot access a different exchange');
   assert.equal((await request(a.base, `/api/exchanges/${lateExchange.id}/complete`, { token: later.token, method: 'POST', body: {} })).status, 200);
+  assert.equal((await request(b.base, `/api/exchanges/${lateExchange.id}/complete`, { token, method: 'POST', body: {} })).status, 200);
   assert.equal(await db.transaction(unit => unit.data.exchanges.filter(row => row.status === 'approved').length), 2, 'completion leaves other approvals active');
   await assert.rejects(db.transaction(unit => {
     unit.data.likes.push({ id: 'l_bad', cardId: card.id, userId: 'nonexistent', createdAt: new Date().toISOString() });

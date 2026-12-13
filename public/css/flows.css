@@ -970,6 +970,13 @@ html[lang="en"] .f-visual-card {
 .f-skeleton-icon { width: 44px; height: 44px; border-radius: 14px; flex: 0 0 auto; }
 
 /* -------- 面板 -------- */
+.f-dash-receipts { margin-bottom: 20px; }
+.f-dash-receipts a {
+  display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; color: var(--brand-deep); font-size: 14px; overflow-wrap: anywhere;
+}
+.f-dash-receipts a:hover span { text-decoration: underline; }
+.f-dash-receipts time { font-size: 12px; color: var(--muted); }
 .f-dash-cols { display: grid; grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr); gap: 18px; margin-bottom: 20px; }
 .f-panel {
   min-width: 0;
@@ -1841,6 +1848,21 @@ html[lang="en"] .f-visual-card {
 }
 .f-addr-copy:hover { border-color: var(--brand); background: var(--brand-soft); }
 .f-addr-copy:disabled { opacity: 0.6; }
+.f-ex-receipt {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.f-ex-progress { display: flex; flex-wrap: wrap; gap: 6px 20px; font-weight: 600; }
+.f-ex-progress .is-signed { color: var(--brand-deep); }
+.f-ex-progress time { font-weight: 400; font-size: 12px; }
+.f-ex-receipt summary { cursor: pointer; font-size: 12px; }
+.f-ex-receipt details p { margin-top: 6px; }
 .f-ex-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 2px; }
 .f-ex-log-record { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; min-width: 0; }
 .f-ex-log-record > span:first-child { flex-basis: 100%; }
