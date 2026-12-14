@@ -25,12 +25,22 @@ function receiptStats(db) {
   return id => totals.get(id) || { received: 0, confirmed: 0 };
 }
 
+function dispatchInfo(exchange, side) {
+  const sentAt = exchange[side + 'SentAt'];
+  if (!sentAt) return null;
+  return { sentAt, mailType: exchange[side + 'MailType'], trackingNumber: exchange[side + 'TrackingNumber'] };
+}
+
 function receiptView(exchange, direction, peer) {
   if (direction === 'admin') return {};
   const outgoing = direction === 'outgoing';
   const result = { receiptPolicy: exchange.receiptPolicy === 1 };
   if (!['approved', 'completed'].includes(exchange.status)) return result;
   if (exchange.status === 'completed' && !exchange.fromReceivedAt && !exchange.toReceivedAt) return result;
+  result.dispatch = {
+    mine: dispatchInfo(exchange, outgoing ? 'from' : 'to'),
+    peer: dispatchInfo(exchange, outgoing ? 'to' : 'from'),
+  };
   result.receipt = {
     mineAt: (outgoing ? exchange.fromReceivedAt : exchange.toReceivedAt) || null,
     peerAt: (outgoing ? exchange.toReceivedAt : exchange.fromReceivedAt) || null,

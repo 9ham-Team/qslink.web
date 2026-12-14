@@ -325,6 +325,21 @@ function validateExchangeCreate(input) {
   return { message, contactName, address, contactLogIds };
 }
 
+function validateDispatch(input) {
+  if (!isObj(input) || !['ordinary', 'registered'].includes(input.mailType)) {
+    throw badRequest({ mailType: '请选择平信或挂号信' }, '请选择平信或挂号信');
+  }
+  const raw = input.trackingNumber ?? '';
+  if (typeof raw !== 'string' || raw.length > 128 || !/^[A-Za-z0-9 -]*$/.test(raw)) {
+    throw badRequest({ trackingNumber: '请检查挂号单号' }, '请检查挂号单号');
+  }
+  const trackingNumber = raw.replaceAll(' ', '').toUpperCase() || null;
+  if (trackingNumber && (input.mailType !== 'registered' || trackingNumber.length > 64 || !/[A-Z0-9]/.test(trackingNumber))) {
+    throw badRequest({ trackingNumber: '请检查挂号单号' }, '请检查挂号单号');
+  }
+  return { mailType: input.mailType, trackingNumber };
+}
+
 function validateRejectReason(input) {
   const body = isObj(input) ? input : {};
   const reason = hasOwn(body, 'reason') ? str(body.reason) : '';
@@ -420,6 +435,7 @@ module.exports = {
   validateStock,
   validateCardUpdate,
   validateExchangeCreate,
+  validateDispatch,
   validateRejectReason,
   validateAdminUserUpdate,
   parsePagination,

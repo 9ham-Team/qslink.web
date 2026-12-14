@@ -92,6 +92,7 @@ function makeServices(user: SelfUserVue3 | null, overrides: Partial<ExchangeServ
     approveExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'approved' }) })),
     rejectExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'rejected' }) })),
     cancelExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'cancelled' }) })),
+    dispatchExchange: vi.fn(),
     completeExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'completed' }) })),
     ...overrides,
   };

@@ -356,6 +356,24 @@ test('exchange request modal, exchanges management, and logbook flows work end-t
   const approvedCardItem = page.locator('.f-exchanges[data-vue3="exchanges"] article.f-ex', { hasText: `E2E Limited Card ${suffix}` });
   await expect(approvedCardItem.locator('.f-addr').first()).toBeVisible();
   await approvedCardItem.locator('[data-ex-act="copy-address"]').first().click();
+  // The owner sends registered mail and can correct the number before completion.
+  const dispatchButton = approvedCardItem.locator('[data-ex-act="dispatch"]');
+  const trackingInput = page.locator('#dispatch-form [name="trackingNumber"]');
+  await dispatchButton.click();
+  await expect(trackingInput).toHaveCount(0);
+  await page.locator('#dispatch-form [value="registered"]').check();
+  await trackingInput.fill('invalid!');
+  await dialogs.first().getByRole('button', { name: '确认发出' }).click();
+  await expect(dialogs.first().getByRole('alert')).toContainText('请检查挂号单号');
+  await trackingInput.fill('rr 001234567 cn');
+  await dialogs.first().getByRole('button', { name: '确认发出' }).click();
+  const mine = approvedCardItem.locator('[data-dispatch="mine"]');
+  await expect(mine).toContainText('RR001234567CN');
+  await dispatchButton.click();
+  await expect(trackingInput).toHaveValue('RR001234567CN');
+  await trackingInput.fill('RR001234568CN');
+  await dialogs.first().getByRole('button', { name: '保存修改' }).click();
+  await expect(mine).toContainText('RR001234568CN');
   await approvedCardItem.locator('[data-ex-act="complete"]').click();
   await page.locator('[data-vue3="dialog"] .modal .btn-primary').click();
 
@@ -368,11 +386,19 @@ test('exchange request modal, exchanges management, and logbook flows work end-t
     window.__appTest.navigate('/dashboard/exchanges?box=outgoing&status=approved');
   }, requester2);
   await expect(approvedCardItem.locator('.f-ex-progress')).toContainText('对方已确认签收');
+  await expect(approvedCardItem.locator('[data-dispatch="peer"]')).toContainText('RR001234568CN');
+  await dispatchButton.click();
+  await expect(page.locator('#dispatch-form [value="ordinary"]')).toBeChecked();
+  await dialogs.first().getByRole('button', { name: '确认发出' }).click();
+  await expect(mine).toContainText('平信');
+  await expect(mine).not.toContainText('RR001234568CN');
   await approvedCardItem.getByRole('button', { name: '确认签收' }).click();
   await dialogs.first().getByRole('button', { name: '确认签收' }).click();
   await expect(approvedCardItem).toHaveCount(0);
   await page.locator('.f-exchanges[data-vue3="exchanges"] [data-status="completed"]').click();
   await expect(approvedCardItem.locator('.f-ex-progress .is-signed')).toHaveCount(2);
+  await expect(dispatchButton).toHaveCount(0);
+  await expect(approvedCardItem.locator('[data-dispatch="peer"]')).toContainText('RR001234568CN');
   await approvedCardItem.locator('.f-ex-receipt summary').click();
   const id = await approvedCardItem.getAttribute('data-ex-id');
   const contact = await approvedCardItem.locator('.f-ex-receipt a').getAttribute('href');

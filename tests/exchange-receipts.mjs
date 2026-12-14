@@ -23,6 +23,7 @@ test('receipt reminders, contact privacy, and legacy eligibility across transact
       contactName: 'private', fromAddress: { name: 'private' }, decidedAt, ...dates };
     db.insert('exchanges', { ...row, id: 'old', fromUserId: 'legacy' });
     db.insert('exchanges', { ...row, id: 'done', fromUserId: 'legacy', status: 'completed' });
+    db.insert('exchanges', { ...row, id: 'pending', fromUserId: 'admin', status: 'pending', decidedAt: null });
     db.insert('exchanges', { ...row, id: 'new', fromUserId: 'sender', receiptPolicy: 1 });
   }, { write: true });
 
@@ -32,6 +33,36 @@ test('receipt reminders, contact privacy, and legacy eligibility across transact
       db, user: db.find('users', u => u.id === viewer), params: { id }, config: {},
     })).body.exchange, { write: sign });
   };
+  const dispatch = (viewer, body, id = 'new') => f.db.transaction(async db => {
+    const route = exchanges.routes.find(r => r.pattern.endsWith('/dispatch'));
+    return (await route.handler({ db, user: db.find('users', u => u.id === viewer), params: { id }, body })).body.exchange;
+  }, { write: true });
+  const ordinary = { mailType: 'ordinary' };
+  const registered = { mailType: 'registered', trackingNumber: ' rr 001234567 cn ' };
+  await assert.rejects(dispatch('admin', ordinary), err => err.status === 403);
+  await assert.rejects(dispatch('owner', ordinary, 'pending'), err => err.status === 400);
+  await assert.rejects(dispatch('owner', ordinary, 'done'), err => err.status === 400);
+  for (const body of [{}, { ...ordinary, trackingNumber: '123' }, { ...registered, trackingNumber: '<a>' },
+    { ...registered, trackingNumber: 123 }, { ...registered, trackingNumber: '3'.repeat(65) }]) {
+    await assert.rejects(dispatch('sender', body), err => err.status === 400);
+  }
+  const [first] = await Promise.all([
+    dispatch('sender', { mailType: 'registered', side: 'to', sentAt: decidedAt }),
+    dispatch('owner', ordinary),
+  ]);
+  assert.equal(first.dispatch.mine.trackingNumber, null);
+  assert.notEqual(first.dispatch.mine.sentAt, decidedAt);
+  const saved = await dispatch('sender', registered);
+  assert.equal(saved.dispatch.mine.sentAt, first.dispatch.mine.sentAt);
+  assert.equal(saved.dispatch.mine.trackingNumber, 'RR001234567CN');
+  assert.equal(saved.dispatch.peer.mailType, 'ordinary');
+  assert.equal(saved.dispatch.peer.trackingNumber, null);
+  assert.deepEqual(saved.dispatch.mine, (await call('owner')).dispatch.peer);
+  assert.equal((await call('admin')).dispatch, undefined);
+  assert.equal((await dispatch('sender', registered)).updatedAt, saved.updatedAt);
+  assert.equal(saved.receipt.mineAt, null);
+  assert.equal(saved.receipt.peerAt, null);
+  assert.equal(saved.decidedAt, decidedAt);
   const sent = [];
   const config = { publicOrigin: 'https://example.test', sendExchangeMail: async (email, msg) => sent.push({ email, msg }) };
   const scan = stamp => remindReceipts(f.db, config, stamp);
@@ -52,10 +83,13 @@ test('receipt reminders, contact privacy, and legacy eligibility across transact
   assert.equal(sent.length, 1);
   assert.equal(sent[0].email, 'sender@example.test');
   assert.equal(sent[0].msg.kind, 'reminder');
+  assert.ok(!JSON.stringify(sent[0].msg).includes('RR001234567CN'));
   assert.ok(!JSON.stringify(sent[0].msg).includes('private'));
   assert.equal((await call('sender')).receipt.peerEmail, 'owner@example.test');
   const finished = await call('sender', 'new', true);
   assert.equal(finished.receipt.peerEmail, undefined);
   assert.equal(finished.status, 'completed');
+  assert.equal(finished.dispatch.mine.trackingNumber, 'RR001234567CN');
+  await assert.rejects(dispatch('sender', ordinary), err => err.status === 400);
   assert.deepEqual(finished.toUser.receiptStats, { confirmed: 1, received: 1 });
 });
