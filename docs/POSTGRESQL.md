@@ -138,3 +138,7 @@ schema 升至 21 后旧程序拒绝启动；迁移只新增列和约束，不修
 `023_exchange_receipts.sql` 为 exchanges 增加可空的 receiptPolicy、fromReceivedAt / toReceivedAt 和 fromRemindedAt / toRemindedAt。from 是申请人，to 是卡片主人。新申请写入策略版本 1；历史申请、演示数据及旧 JSON 导入保留 NULL，不推断签收、不追溯提醒、邮箱互显或统计。历史已完成状态不变。新规则下 completed 要求双方均有签收时间。提醒与签收使用现有跨进程写锁，不另存邮箱，发信在事务外执行。
 
 升级自动迁移到 schema 23。旧程序遇到更高版本会拒绝启动，回退需要停写并恢复匹配的迁移前数据库和程序；仅切换镜像不能撤销迁移，恢复旧备份可能丢失后续签收与投递标记。
+
+## 024：换卡寄件登记
+
+`024_exchange_dispatch.sql` 在 exchanges 上分别为申请人（from）与卡片主人（to）新增 SentAt、MailType 和 TrackingNumber 列。历史记录均为 NULL，不根据签收时间推断发出状态。仅 approved、completed 可保存发出信息，只有 registered 可有单号。启动自动升级到 schema 24，旧版拒绝启动。回退需要停写并恢复匹配的程序和数据库备份，仅换旧镜像无法降级，恢复旧备份会丢失后续写入。

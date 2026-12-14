@@ -1858,7 +1858,26 @@ html[lang="en"] .f-visual-card {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.f-ex-progress { display: flex; flex-wrap: wrap; gap: 6px 20px; font-weight: 600; }
+.f-ex-dispatch, .f-ex-progress {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.f-ex-dispatch { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.f-ex-dispatch strong { color: var(--brand-deep); }
+.f-ex-dispatch time { display: block; font-size: 12px; }
+.f-ex-dispatch p { margin-top: 3px; }
+.f-ex-dispatch .mono { user-select: all; overflow-wrap: anywhere; }
+.f-ex-dispatch-form { display: grid; gap: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.f-ex-dispatch-form .muted { font-size: 12px; }
+.f-ex-mail-types { display: flex; flex-wrap: wrap; gap: 10px; }
+.f-ex-mail-types label {
+  flex: 1 0 auto; display: flex; align-items: center; gap: 8px; padding: 12px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); cursor: pointer;
+}
+.f-ex-mail-types label:has(:checked) { background: var(--brand-soft); border-color: var(--brand); }
+.f-ex-mail-types input { accent-color: var(--brand-deep); }
+.f-ex-progress { font-weight: 600; }
 .f-ex-progress .is-signed { color: var(--brand-deep); }
 .f-ex-progress time { font-weight: 400; font-size: 12px; }
 .f-ex-receipt summary { cursor: pointer; font-size: 12px; }

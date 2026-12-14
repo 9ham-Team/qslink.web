@@ -3,7 +3,7 @@
 /** 换卡申请路由：创建 / 详情 / 同意 / 拒绝 / 撤回 / 完成 */
 
 const { badRequest, conflict, forbidden, notFound } = require('../errors');
-const { validateExchangeCreate, validateRejectReason, isObj, parsePagination } = require('../validate');
+const { validateExchangeCreate, validateDispatch, validateRejectReason, isObj, parsePagination } = require('../validate');
 const auth = require('../auth');
 const { createId, paginate } = require('../db');
 const serialize = require('../serialize');
@@ -211,6 +211,25 @@ async function cancel(ctx) {
   return { body: { exchange: serialize.exchangeItem(ctx.db, exchange, user) } };
 }
 
+/** POST /api/exchanges/:id/dispatch：只修改本人的发出记录，补录单号不更改首次发出时间。 */
+async function dispatch(ctx) {
+  const user = auth.requireUser(ctx);
+  const exchange = findExchange(ctx);
+  const side = user.id === exchange.fromUserId ? 'from' : user.id === exchange.toUserId ? 'to' : null;
+  if (!side) throw forbidden('只有换卡双方可以登记发出');
+  if (exchange.status !== 'approved') throw badRequest(null, '仅已同意且未完成的换卡可以登记发出');
+  const { mailType, trackingNumber } = validateDispatch(ctx.body);
+  if (exchange[side + 'MailType'] !== mailType || exchange[side + 'TrackingNumber'] !== trackingNumber) {
+    const now = new Date().toISOString();
+    exchange[side + 'SentAt'] ??= now;
+    exchange[side + 'MailType'] = mailType;
+    exchange[side + 'TrackingNumber'] = trackingNumber;
+    exchange.updatedAt = now;
+    await ctx.db.save();
+  }
+  return { body: { exchange: serialize.exchangeItem(ctx.db, exchange, user) } };
+}
+
 /** POST /api/exchanges/:id/complete：参与者各自确认签收，双方均已签收才完成 */
 async function complete(ctx) {
   const user = auth.requireUser(ctx);
@@ -242,6 +261,7 @@ module.exports = {
     { method: 'POST', pattern: '/api/exchanges/:id/approve', handler: approve },
     { method: 'POST', pattern: '/api/exchanges/:id/reject', handler: reject },
     { method: 'POST', pattern: '/api/exchanges/:id/cancel', handler: cancel },
+    { method: 'POST', pattern: '/api/exchanges/:id/dispatch', handler: dispatch },
     { method: 'POST', pattern: '/api/exchanges/:id/complete', handler: complete },
   ],
 };

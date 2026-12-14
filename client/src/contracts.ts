@@ -283,7 +283,14 @@ export interface ExchangeCardBriefVue3 {
   ratio?: { w: number; h: number };
 }
 
+export interface DispatchInfo {
+  sentAt: string;
+  mailType: 'ordinary' | 'registered';
+  trackingNumber: string | null;
+}
+
 export interface ExchangeItemVue3 {
+  dispatch?: { mine: DispatchInfo | null; peer: DispatchInfo | null };
   receiptPolicy?: boolean;
   receipt?: { mineAt: string | null; peerAt: string | null; peerEmail?: string };
   id: string;
@@ -492,6 +499,7 @@ export interface ExchangeServicesVue3 extends ExchangeDecisionServicesVue3 {
   copyText(text: string, message: string): Promise<unknown>;
   listExchanges(signal: AbortSignal): Promise<ExchangeListResponseVue3>;
   cancelExchange(exchangeId: string, signal: AbortSignal): Promise<{ exchange: ExchangeItemVue3 }>;
+  dispatchExchange(exchangeId: string, payload: Omit<DispatchInfo, 'sentAt'>, signal: AbortSignal): Promise<{ exchange: ExchangeItemVue3 }>;
   completeExchange(exchangeId: string, signal: AbortSignal): Promise<{ exchange: ExchangeItemVue3 }>;
 }
 

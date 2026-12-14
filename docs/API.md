@@ -310,6 +310,11 @@ body: `{ reason? }` → `{ exchange }`
 - 两种处理结果的邮件均包含卡片主人昵称/呼号与卡片标题，不包含申请留言、联系姓名或地址。仅成功的状态变更触发一次；未登录、无权处理、校验失败、重复/并发审批的失败请求、事务回滚均不触发。申请人已禁用或缺少邮箱时跳过。邮件配置、可信链接来源、提交后发送、不自动重试及投递失败不撤销状态的规则同创建申请；失败仍返回 200，不泄露申请人的邮箱或邮件服务细节。
 ### POST /api/exchanges/:id/cancel  🔒 (仅申请人)
 仅 pending → `{ exchange }`（status=cancelled）
+### POST /api/exchanges/:id/dispatch 🔒（仅换卡双方）
+请求体 `{ mailType: "ordinary" | "registered", trackingNumber?: string | null }`，返回 `{ exchange }`。仅 approved 时可登记或更正本人发出信息，不能指定另一方。平信不允许非空单号；挂号可暂不填，填写时使用英文字母、数字和连字符，至少包含一个字母或数字，原串最多 128 字符，去掉空格、转大写后最多 64 字符。重复提交相同信息不改变时间，修改保留首次登记时间，改回平信清除单号。未登录 401，非参与者 403，状态或参数不符 400。
+
+参与者看到的 ExchangeItem 在换卡获同意后含 `dispatch: { mine, peer }`，每方为 null（未登记）或 `{ sentAt, mailType, trackingNumber }`，无单号时 trackingNumber 为 null。双签后保留只读，历史已完成且无签收信息的记录不返回该字段。旁观管理员、公开页面及邮件不包含寄件明细。登记不是签收前提，不改变签收、公开统计、30 天起算时间或库存。
+
 ### POST /api/exchanges/:id/complete  🔒 (参与者双方)
 无须请求体。仅批准后的换卡双方可确认本人收到实体卡片。首次签收保持 approved，双方都签收才变为 completed，返回 `{ exchange }`。不会重复扣库存。相同用户重试已签收记录幂等返回 200，不修改时间或再次发信。非参与者 403，未获同意或历史已完成记录 400。
 
