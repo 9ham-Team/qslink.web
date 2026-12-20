@@ -150,6 +150,15 @@ async function sourceBuffer(url, uploadsDir) {
     return bytes;
   } catch { throw badRequest({ images: '冻结图片不可读取或超过 10MiB' }); }
 }
+async function checkJpegPrefix(input, meta, options) {
+  // Baseline JPEG decodes in row order. Request just the last required scanline
+  // at full resolution, so libjpeg must decode the prefix without buffering it.
+  const tail = Math.min(32, Math.floor(meta.height * 0.02));
+  if (meta.isProgressive || !tail) throw new Error('Cannot verify JPEG prefix');
+  await sharp(input, { ...options, sequentialRead: true, failOn: 'warning' })
+    .extract({ left: 0, top: meta.height - tail - 1, width: meta.width, height: 1 })
+    .raw().toBuffer();
+}
 async function encodeJudgingImage(input) {
   const options = { limitInputPixels: 80 * 1024 * 1024 };
   const convert = (source, failOn) => sharp(source, { ...options, failOn }).rotate()
@@ -157,7 +166,7 @@ async function encodeJudgingImage(input) {
   const bytes = await withImageSlot(async () => {
     try { return await convert(input, 'warning'); }
     catch {
-      // Repair only the in-memory copy. Never invent missing pixel data.
+      // Only the judging copy may be repaired; never rewrite an upload.
       let source = input;
       if (input[0] === 0xff && input[1] === 0xd8 && input.length >= 4 && input.readUInt16BE(input.length - 2) !== 0xffd9) {
         source = Buffer.concat([input, Buffer.from([0xff, 0xd9])]);
@@ -169,9 +178,15 @@ async function encodeJudgingImage(input) {
       try {
         const meta = await sharp(source, options).metadata();
         if (['jpeg', 'png', 'webp'].includes(meta.format) && (meta.pages ?? 1) === 1) {
-          // For a repaired container require a clean decode; otherwise tolerate
-          // decoder warnings only, as in the offline repair tool.
-          return await convert(source, source === input ? 'error' : 'warning');
+          if (source === input) return await convert(source, 'error');
+          try { return await convert(source, 'warning'); }
+          catch (error) {
+            // A missing JPEG end marker can coincide with a short final scan.
+            // Reject other damage, then allow libjpeg to fill only the verified tail.
+            if (meta.format !== 'jpeg' || !/premature end of data segment/i.test(error.message)) throw error;
+            await checkJpegPrefix(input, meta, options);
+            return await convert(source, 'error');
+          }
         }
       } catch { /* Unrecoverable: keep the existing sync error and batch semantics. */ }
       throw badRequest({ images: '冻结图片解码失败' });
