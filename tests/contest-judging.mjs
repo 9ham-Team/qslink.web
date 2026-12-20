@@ -181,14 +181,25 @@ async function testNewJudgingMaterials() {
     await setImages28(material28);
     const original = await sharp(path.join(f.uploadsDir, 'original.png')).jpeg().toBuffer();
     const missingEnd = original.subarray(0, -2);
+    assert.deepEqual(await judging.encodeJudgingImage(missingEnd), await judging.encodeJudgingImage(original));
+    // A real scan truncation, not just a missing EOI: lose part of the last MCU row.
+    const full = await sharp({ create: { width: 768, height: 1920, channels: 3, background: '#4795d4' } })
+      .jpeg({ optimiseCoding: false }).toBuffer();
+    const shortTail = full.subarray(0, -100);
+    const withEnd = Buffer.concat([shortTail, Buffer.from([0xff, 0xd9])]);
+    await assert.rejects(sharp(withEnd).webp().toBuffer(), /premature end of data segment/i);
+    await assert.rejects(judging.encodeJudgingImage(full.subarray(0, Math.floor(full.length / 2))),
+      e => e.fields?.images === '冻结图片解码失败', 'a decodable header alone must not authorize a damaged scan');
     const sourcePath = path.join(f.uploadsDir, 'recoverable.jpg');
-    await fs.writeFile(sourcePath, missingEnd);
-    await assert.rejects(sharp(missingEnd).webp().toBuffer());
+    await fs.writeFile(sourcePath, shortTail);
     await f.db.transaction(unit => { unit.find('cards', c => c.id === 'broken-card').backImage = '/uploads/recoverable.jpg'; }, { write: true });
     const retry = await JSZip.loadAsync((await exportZip('from=27&to=80')).body);
     assert.deepEqual(JSON.parse(await retry.file('manifest.json').async('string')).items.map(m => m.number), [27, 28]);
-    assert.deepEqual(await retry.file('27/back.webp').async('nodebuffer'), await judging.encodeJudgingImage(original));
-    assert.deepEqual(await fs.readFile(sourcePath), missingEnd, 'automatic repair leaves the uploaded original unchanged');
+    const back = await retry.file('27/back.webp').async('nodebuffer');
+    const { info, data } = await sharp(back).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([info.width, info.height], [768, 1920], 'keep the full frame');
+    assert.ok(Math.abs(data[0] - 0x47) < 8 && Math.abs(data[2] - 0xd4) < 8, 'preserve the source colors');
+    assert.deepEqual(await fs.readFile(sourcePath), shortTail, 'automatic repair leaves the uploaded original unchanged');
     const webp = await sharp(original).webp().toBuffer();
     const wrongSize = Buffer.from(webp);
     wrongSize.writeUInt32LE(webp.length + 800, 4);
