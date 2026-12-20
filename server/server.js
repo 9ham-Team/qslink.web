@@ -602,6 +602,8 @@ async function start({ mailTransport, exchangeMailTransport, cardReviewMailTrans
   server.requestTimeout = 60000;
   server.headersTimeout = 15000;
 
+  require('./lib/exchange-receipts').startReceiptReminders(server, db, config);
+
   let cleaningVotes = false;
   const voteCleanupTimer = setInterval(async () => {
     if (cleaningVotes) return;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiptStats from './ReceiptStats.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import AvatarVue3 from './Avatar.vue';
 import DialogVue3 from './Dialog.vue';
@@ -347,6 +348,7 @@ onBeforeUnmount(() => {
           <span class="f-xreq-eyebrow"><IconVue3 name="send" :size="13" /> APPLY TO EXCHANGE</span>
           <b class="f-xreq-title">{{ card.title || t('未命名卡片') }}</b>
           <span class="f-xreq-card-meta">{{ services.ratioLabel(card.ratio || { w: 3, h: 2 }) }}</span>
+          <ReceiptStats :stats="ownerUser?.receiptStats" :t="t" />
           <span v-if="ownerUser" class="f-xreq-owner">
             <span class="owner-line">
               <AvatarVue3 :user="ownerUser" :size="20" />
@@ -360,7 +362,7 @@ onBeforeUnmount(() => {
 
       <div class="f-xreq-tip">
         <IconVue3 name="shield" :size="15" />
-        <span>{{ t('寄送地址仅在对方同意后互相可见。请确认信息准确，方便彼此寄出实体卡片。') }}</span>
+        <span>{{ t('寄送地址仅在对方同意后互相可见。') }}{{ t('同意交换后，双方的换卡统计将公开更新。满 30 天仍有人未签收，系统会邮件提醒未签收方，并向双方显示彼此的注册邮箱，直至双方签收。') }}</span>
       </div>
 
       <div v-if="alertText" class="f-xreq-alert" data-xreq-alert role="alert">

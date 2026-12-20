@@ -147,10 +147,30 @@ function exchangeDecisionMessage({ status, ownerName, callSign, cardTitle, url }
   });
 }
 
+function receiptMessage({ kind, peerName, cardTitle, url }) {
+  const reminder = kind === 'reminder';
+  return notificationMessage({
+    title: reminder ? '请核对换卡签收情况' : '对方已确认签收',
+    summary: reminder
+      ? `您与 ${peerName} 的换卡「${cardTitle}」已确认满 30 天，您尚未确认签收。`
+      : `在「${cardTitle}」这次换卡中，${peerName} 已确认收到您寄出的卡片。`,
+    instruction: reminder
+      ? '如果已收到卡片，请登录后确认签收。若尚未收到，请勿确认，可在换卡记录中联系对方。'
+      : '请登录 QSLink 查看双方的签收进度。',
+    buttonLabel: '查看换卡记录',
+    footer: '如有争议，请保留完整的可查信件条码和其他送达证据，按站点公告联系客户服务。',
+    url,
+  });
+}
+
 function createExchangeMailTransport(config) {
   const send = createMessageTransport(config);
-  return send ? (email, notification) => send(email,
-    ['approved', 'rejected'].includes(notification.status) ? exchangeDecisionMessage(notification) : exchangeRequestMessage(notification)) : null;
+  if (!send) return null;
+  return (email, notification) => {
+    if (['receipt', 'reminder'].includes(notification.kind)) return send(email, receiptMessage(notification));
+    return send(email, ['approved', 'rejected'].includes(notification.status)
+      ? exchangeDecisionMessage(notification) : exchangeRequestMessage(notification));
+  };
 }
 
 function cardApprovedMessage({ cardTitle, url }) {

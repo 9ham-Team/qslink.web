@@ -92,6 +92,7 @@ function makeServices(user: SelfUserVue3 | null, overrides: Partial<ExchangeServ
     approveExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'approved' }) })),
     rejectExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'rejected' }) })),
     cancelExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'cancelled' }) })),
+    dispatchExchange: vi.fn(),
     completeExchange: vi.fn(async () => ({ exchange: makeExchange({ status: 'completed' }) })),
     ...overrides,
   };
@@ -209,11 +210,28 @@ describe('ExchangesVue3', () => {
     await wrapper.get('[data-ex-act="complete"]').trigger('click');
     await flush();
     const completeConfirm = Array.from(document.body.querySelectorAll('.modal-actions button'))
-      .find(b => b.textContent?.includes('标记完成')) as HTMLButtonElement;
+      .find(b => b.textContent?.includes('确认签收')) as HTMLButtonElement;
     completeConfirm.click();
     await flush();
     expect(services.completeExchange).toHaveBeenCalledWith('ex-out-approved', expect.any(AbortSignal));
 
+    wrapper.unmount();
+  });
+
+  it('shows an overdue contact only for the active participant and hides the signed action', async () => {
+    const { services, emitAuth } = makeServices(makeUser(), {
+      listExchanges: async () => ({ items: [makeExchange({
+        status: 'approved', receiptPolicy: true,
+        receipt: { mineAt: '2026-01-10T00:00:00Z', peerAt: null, peerEmail: 'peer@example.test' },
+      })] }),
+    });
+    const wrapper = mount(ExchangesVue3, { props: { services } });
+    await flush();
+    expect(wrapper.text()).toContain('peer@example.test');
+    expect(wrapper.find('[data-ex-act="complete"]').exists()).toBe(false);
+    emitAuth(null);
+    await flush();
+    expect(wrapper.text()).not.toContain('peer@example.test');
     wrapper.unmount();
   });
 

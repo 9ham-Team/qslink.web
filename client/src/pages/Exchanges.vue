@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiptStats from '../components/ReceiptStats.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
 import DialogVue3 from '../components/Dialog.vue';
@@ -9,6 +10,7 @@ import IconVue3 from '../components/Icon.vue';
 import ResponsiveImageVue3 from '../components/ResponsiveImage.vue';
 import type {
   AddressVue3,
+  DispatchInfo,
   ExchangeCountsVue3,
   ExchangeItemVue3,
   ExchangeServicesVue3,
@@ -89,10 +91,12 @@ const busyRowId = ref<string | null>(null);
 const copyingKey = ref<string | null>(null);
 const activeApproveExchange = ref<ExchangeItemVue3 | null>(null);
 const activeRejectExchange = ref<ExchangeItemVue3 | null>(null);
-const confirmDialog = ref<{
-  type: 'cancel' | 'complete';
-  exchange: ExchangeItemVue3;
-} | null>(null);
+const confirmDialog = ref<
+  | { type: 'cancel' | 'complete'; exchange: ExchangeItemVue3 }
+  | { type: 'dispatch'; exchange: ExchangeItemVue3; mailType: DispatchInfo['mailType']; trackingNumber: string; error: string }
+  | null
+>(null);
+const dispatchSides = ['mine', 'peer'] as const;
 const confirmSubmitting = ref(false);
 
 const inBoxItems = computed(() => items.value.filter(item => item.direction === box.value));
@@ -300,6 +304,15 @@ function openCompleteConfirm(ex: ExchangeItemVue3) {
   confirmDialog.value = { type: 'complete', exchange: ex };
 }
 
+function openDispatch(ex: ExchangeItemVue3) {
+  if (busyRowId.value || activeApproveExchange.value || activeRejectExchange.value || confirmDialog.value) return;
+  const mine = ex.dispatch?.mine;
+  confirmDialog.value = {
+    type: 'dispatch', exchange: ex, mailType: mine?.mailType || 'ordinary',
+    trackingNumber: mine?.trackingNumber || '', error: '',
+  };
+}
+
 function closeConfirmDialog() {
   if (confirmSubmitting.value) return;
   confirmDialog.value = null;
@@ -316,7 +329,18 @@ async function submitConfirmDialog() {
   actionAbort = controller;
 
   try {
-    if (current.type === 'cancel') {
+    if (current.type === 'dispatch') {
+      const trackingNumber = current.mailType === 'registered' ? current.trackingNumber.trim() || null : null;
+      const { exchange } = await props.services.dispatchExchange(current.exchange.id, {
+        mailType: current.mailType, trackingNumber,
+      }, controller.signal);
+      if (!isSessionValid(epoch)) return;
+      items.value = items.value.map(item => item.id === exchange.id ? exchange : item);
+      confirmSubmitting.value = false;
+      confirmDialog.value = null;
+      busyRowId.value = null;
+      props.services.toast(t('发出信息已保存'), 'success');
+    } else if (current.type === 'cancel') {
       await props.services.cancelExchange(current.exchange.id, controller.signal);
       if (!isSessionValid(epoch)) return;
       confirmSubmitting.value = false;
@@ -325,20 +349,25 @@ async function submitConfirmDialog() {
       props.services.toast(t('已撤回换卡申请'), 'info');
       void loadExchanges();
     } else {
-      await props.services.completeExchange(current.exchange.id, controller.signal);
+      const { exchange } = await props.services.completeExchange(current.exchange.id, controller.signal);
       if (!isSessionValid(epoch)) return;
       confirmSubmitting.value = false;
       confirmDialog.value = null;
       busyRowId.value = null;
-      props.services.toast(t('已标记完成，感谢这次电波相遇'), 'success');
-      props.services.celebrate(window.innerWidth / 2, window.innerHeight / 3);
+      const finished = exchange.status === 'completed';
+      props.services.toast(finished ? t('双方均已签收，换卡完成') : t('已确认签收，等待对方签收'), 'success');
+      if (finished) props.services.celebrate(window.innerWidth / 2, window.innerHeight / 3);
       void loadExchanges();
     }
   } catch (err) {
     if (isAbortError(err) || !isSessionValid(epoch)) return;
     confirmSubmitting.value = false;
-    confirmDialog.value = null;
     busyRowId.value = null;
+    if (current.type === 'dispatch') {
+      current.error = err instanceof Error && err.message ? err.message : t('操作失败，请稍后重试');
+      return;
+    }
+    confirmDialog.value = null;
     const fallback = current.type === 'cancel' ? t('撤回失败，请稍后重试') : t('操作失败，请稍后重试');
     props.services.toast(err instanceof Error && err.message ? err.message : fallback, 'error');
   } finally {
@@ -414,6 +443,7 @@ onBeforeUnmount(() => {
       <div class="page-head-main">
         <span class="eyebrow">CARD EXCHANGES</span>
         <h1 class="page-title">{{ t('换卡申请') }}</h1>
+        <ReceiptStats :stats="counts.receiptStats" :t="t" />
         <p class="page-desc">{{ t('处理收到的换卡申请，跟进你发出的申请；达成交换后双方地址互相可见。') }}</p>
       </div>
       <div class="page-actions">
@@ -620,6 +650,8 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
+            <ReceiptStats :stats="counterpartOf(ex)?.receiptStats" :t="t" />
+
             <ExchangeContactLogsVue3
               :logs="ex.selectedContactLogs"
               :direction="ex.direction"
@@ -726,8 +758,45 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <div v-if="ex.receipt" class="f-ex-receipt">
+              <div v-if="ex.status === 'approved' || ex.dispatch?.mine || ex.dispatch?.peer" class="f-ex-dispatch">
+                <div v-for="side in dispatchSides" :key="side" :data-dispatch="side">
+                  <template v-if="ex.dispatch?.[side]">
+                    <strong>{{ side === 'mine' ? t('我已发出') : t('对方已发出') }}</strong>
+                    · {{ ex.dispatch[side].mailType === 'registered' ? t('挂号信') : t('平信') }}
+                    <time :datetime="ex.dispatch[side].sentAt">{{ services.formatDate(ex.dispatch[side].sentAt) }}</time>
+                    <p v-if="ex.dispatch[side].trackingNumber">
+                      {{ t('挂号单号') }} <b class="mono">{{ ex.dispatch[side].trackingNumber }}</b>
+                    </p>
+                  </template>
+                  <span v-else>{{ side === 'mine' ? t('我未标记发出') : t('对方未标记发出') }}</span>
+                </div>
+              </div>
+              <div class="f-ex-progress">
+                <span :class="{ 'is-signed': ex.receipt.mineAt }">
+                  {{ ex.receipt.mineAt ? t('我已签收') : t('我未签收') }}
+                  <time v-if="ex.receipt.mineAt" :datetime="ex.receipt.mineAt">{{ services.formatDate(ex.receipt.mineAt) }}</time>
+                </span>
+                <span :class="{ 'is-signed': ex.receipt.peerAt }">
+                  {{ ex.receipt.peerAt ? t('对方已确认签收') : t('对方未签收') }}
+                  <time v-if="ex.receipt.peerAt" :datetime="ex.receipt.peerAt">{{ services.formatDate(ex.receipt.peerAt) }}</time>
+                </span>
+              </div>
+              <p v-if="!ex.receiptPolicy">{{ t('历史申请可以补签，不计入公开统计，不发送逾期提醒或共享邮箱。') }}</p>
+              <p v-else-if="ex.receipt.peerEmail">
+                {{ t('已满 30 天，仅限本次换卡联系。对方邮箱：') }}
+                <b>{{ ex.receipt.peerEmail }}</b>
+              </p>
+              <details>
+                <summary>{{ t('签收有争议？') }}</summary>
+                <p>{{ t('请保留完整可查的信件条码、投递记录或其他送达证据，附上换卡编号向客服申诉。') }}</p>
+                <p>{{ t('换卡编号：') }}{{ ex.id }}</p>
+                <a class="f-ex-preference-link" :href="'mailto:services@9ham.net?subject=' + encodeURIComponent(t('换卡签收申诉') + ' ' + ex.id)">services@9ham.net</a>
+              </details>
+            </div>
+
             <div
-              v-if="(ex.direction === 'incoming' && ex.status === 'pending') || (ex.direction === 'outgoing' && ex.status === 'pending') || ex.status === 'approved'"
+              v-if="ex.status === 'pending' || ex.status === 'approved'"
               class="f-ex-actions"
             >
               <template v-if="ex.direction === 'incoming' && ex.status === 'pending'">
@@ -762,13 +831,23 @@ onBeforeUnmount(() => {
               </button>
               <button
                 v-if="ex.status === 'approved'"
+                class="btn btn-sm btn-ghost"
+                type="button"
+                data-ex-act="dispatch"
+                :disabled="busyRowId === ex.id"
+                @click="openDispatch(ex)"
+              >
+                <IconVue3 name="send" :size="15" />{{ ex.dispatch?.mine ? t('修改发出信息') : t('我已发出') }}
+              </button>
+              <button
+                v-if="ex.status === 'approved' && !ex.receipt?.mineAt"
                 class="btn btn-sm btn-primary"
                 type="button"
                 data-ex-act="complete"
                 :disabled="busyRowId === ex.id"
                 @click="openCompleteConfirm(ex)"
               >
-                <IconVue3 name="check-circle" :size="15" />{{ t('标记完成') }}
+                <IconVue3 name="check-circle" :size="15" />{{ t('确认签收') }}
               </button>
             </div>
           </div>
@@ -793,8 +872,39 @@ onBeforeUnmount(() => {
     />
 
     <DialogVue3
-      v-if="confirmDialog"
-      :title="confirmDialog.type === 'cancel' ? t('撤回换卡申请') : t('标记换卡完成')"
+      v-if="confirmDialog?.type === 'dispatch'"
+      :title="confirmDialog.exchange.dispatch?.mine ? t('修改发出信息') : t('我已发出')"
+      :t="t"
+      :busy="confirmSubmitting"
+      size="sm"
+      @close="closeConfirmDialog"
+    >
+      <form id="dispatch-form" class="f-ex-dispatch-form" @submit.prevent="submitConfirmDialog">
+        <p class="modal-text">{{ t('寄给 {name}', { name: personLabelVue3(counterpartOf(confirmDialog.exchange), t) }) }}</p>
+        <div class="f-ex-mail-types" role="radiogroup" :aria-label="t('寄送方式')">
+          <label><input v-model="confirmDialog.mailType" type="radio" name="mailType" value="ordinary" :disabled="confirmSubmitting" />{{ t('平信') }}</label>
+          <label><input v-model="confirmDialog.mailType" type="radio" name="mailType" value="registered" :disabled="confirmSubmitting" />{{ t('挂号信') }}</label>
+        </div>
+        <label v-if="confirmDialog.mailType === 'registered'" class="f-field">
+          <span class="label">{{ t('挂号单号') }} · {{ t('选填') }}</span>
+          <input v-model="confirmDialog.trackingNumber" class="input mono" name="trackingNumber"
+            maxlength="64" autocomplete="off" autocapitalize="characters" :spellcheck="false"
+            :placeholder="t('可稍后补填')" :disabled="confirmSubmitting" />
+        </label>
+        <p class="muted">{{ t('发出信息仅换卡双方可见。收到对方的卡片后，请另行确认签收。') }}</p>
+        <p v-if="confirmDialog.error" class="f-modal-error" role="alert">{{ confirmDialog.error }}</p>
+      </form>
+      <template #actions>
+        <button class="btn btn-ghost" type="button" :disabled="confirmSubmitting" @click="closeConfirmDialog">{{ t('取消') }}</button>
+        <button class="btn btn-primary" type="submit" form="dispatch-form" :disabled="confirmSubmitting">
+          {{ confirmDialog.exchange.dispatch?.mine ? t('保存修改') : t('确认发出') }}
+        </button>
+      </template>
+    </DialogVue3>
+
+    <DialogVue3
+      v-else-if="confirmDialog"
+      :title="confirmDialog.type === 'cancel' ? t('撤回换卡申请') : t('确认签收')"
       :t="t"
       :busy="confirmSubmitting"
       size="sm"
@@ -804,12 +914,12 @@ onBeforeUnmount(() => {
         {{
           confirmDialog.type === 'cancel'
             ? t('撤回后对方将看不到这条申请，你可以稍后重新申请。确定撤回吗？')
-            : t('确认你与「') + personLabelVue3(counterpartOf(confirmDialog.exchange), t) + t('」都已经寄出并收到卡片了吗？标记后将记录这段通联。')
+            : t('你已收到 {name} 寄来的实体卡片吗？确认后将通知对方，且无法撤销。', { name: personLabelVue3(counterpartOf(confirmDialog.exchange), t) })
         }}
       </p>
       <template #actions>
         <button class="btn btn-ghost" type="button" :disabled="confirmSubmitting" @click="closeConfirmDialog">
-          {{ confirmDialog.type === 'cancel' ? t('保留申请') : t('还没完成') }}
+          {{ confirmDialog.type === 'cancel' ? t('保留申请') : t('还没收到') }}
         </button>
         <button
           class="btn"
@@ -818,7 +928,7 @@ onBeforeUnmount(() => {
           :disabled="confirmSubmitting"
           @click="submitConfirmDialog"
         >
-          {{ confirmDialog.type === 'cancel' ? t('撤回申请') : t('标记完成') }}
+          {{ confirmDialog.type === 'cancel' ? t('撤回申请') : t('确认签收') }}
         </button>
       </template>
     </DialogVue3>

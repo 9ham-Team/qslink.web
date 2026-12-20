@@ -6,6 +6,7 @@ const { badRequest, invalidCredentials } = require('../errors');
 const { isObj, passwordProblem, validateProfile, parseEnum } = require('../validate');
 const auth = require('../auth');
 const serialize = require('../serialize');
+const { receiptStats } = require('../exchange-receipts');
 
 const EXCHANGE_STATUS = ['pending', 'approved', 'rejected', 'completed', 'cancelled', 'all'];
 
@@ -20,6 +21,24 @@ function byUpdatedDesc(a, b) {
 /** GET /api/me/overview */
 async function overview(ctx) {
   const user = auth.requireUser(ctx);
+  const recentReceipts = ctx.db.data.exchanges
+    .filter(ex => ex.fromUserId === user.id || ex.toUserId === user.id)
+    .map(ex => {
+      const outgoing = ex.fromUserId === user.id;
+      return {
+        id: ex.id, cardId: ex.cardId, box: outgoing ? 'outgoing' : 'incoming',
+        peerId: outgoing ? ex.toUserId : ex.fromUserId,
+        receivedAt: outgoing ? ex.toReceivedAt : ex.fromReceivedAt,
+      };
+    })
+    .filter(item => item.receivedAt)
+    .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+    .slice(0, 3)
+    .map(({ id, cardId, box, peerId, receivedAt }) => {
+      const peer = serialize.findUser(ctx.db, peerId);
+      return { id, box, receivedAt, peerName: peer.displayName || peer.username,
+        cardTitle: serialize.findCard(ctx.db, cardId)?.title || '未命名卡片' };
+    });
   const recentIncoming = ctx.db.data.exchanges
     .filter((exchange) => exchange.toUserId === user.id)
     .sort(byCreatedDesc)
@@ -38,6 +57,7 @@ async function overview(ctx) {
         'SELECT 1 FROM "contestJudges" WHERE "eventKey"=$1 AND "userId"=$2', ['qsl-design-2026-11', user.id])).rowCount > 0,
       stats: serialize.overviewStats(ctx.db, user),
       recentIncoming,
+      recentReceipts,
       recentCards,
     },
   };
@@ -93,6 +113,7 @@ async function myExchanges(ctx) {
   const box = parseEnum(ctx.query, 'box', ['incoming', 'outgoing', 'all'], 'all');
   const status = parseEnum(ctx.query, 'status', EXCHANGE_STATUS, 'all');
 
+  const stats = receiptStats(ctx.db);
   const items = ctx.db.data.exchanges
     .filter((exchange) => exchange.fromUserId === user.id || exchange.toUserId === user.id)
     .filter((exchange) => {
@@ -102,9 +123,9 @@ async function myExchanges(ctx) {
     })
     .filter((exchange) => status === 'all' || exchange.status === status)
     .sort(byCreatedDesc)
-    .map((exchange) => serialize.exchangeItem(ctx.db, exchange, user));
+    .map((exchange) => serialize.exchangeItem(ctx.db, exchange, user, stats));
 
-  return { body: { items, counts: serialize.exchangeCounts(ctx.db, user) } };
+  return { body: { items, counts: { ...serialize.exchangeCounts(ctx.db, user), receiptStats: stats(user.id) } } };
 }
 
 module.exports = {

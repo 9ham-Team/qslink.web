@@ -3,6 +3,7 @@
 const { notFound } = require('../errors');
 const { parsePagination, parseEnum } = require('../validate');
 const { paginate } = require('../db');
+const { receiptStats } = require('../exchange-receipts');
 const { cardPublic } = require('../serialize');
 
 async function space(ctx) {
@@ -26,6 +27,7 @@ async function space(ctx) {
       uid: owner.uid, displayName: owner.displayName, callSign: owner.callSign || '',
       bio: owner.bio || '', avatarColor: owner.avatarColor, joinedAt: owner.createdAt,
       stats: { cards: cards.length, likesReceived },
+      receiptStats: receiptStats(ctx.db)(owner.id),
     },
     cards: { ...result, items: result.items.map(card => cardPublic(ctx.db, card, ctx.user)) },
     url: ctx.config.publicOrigin ? ctx.config.publicOrigin + '/space/' + uid : null,

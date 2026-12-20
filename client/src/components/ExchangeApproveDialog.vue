@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiptStats from './ReceiptStats.vue';
 import { onBeforeUnmount, reactive, watch } from 'vue';
 import DialogVue3 from './Dialog.vue';
 import ExchangeContactLogsVue3 from './ExchangeContactLogs.vue';
@@ -229,7 +230,9 @@ onBeforeUnmount(() => {
     @close="handleClose"
   >
     <p class="modal-text">
+      <ReceiptStats :stats="exchange.fromUser?.receiptStats" :t="services.t" /><br>
       {{ services.t('申请者：') }}{{ personLabelVue3(exchange.fromUser, services.t) }}{{ services.t('。请选择希望收到的卡片，也可以保持“无所谓”。确认同意后，双方寄送地址将互相可见。') }}
+      <span v-if="exchange.receiptPolicy">{{ services.t('同意交换后，双方的换卡统计将公开更新。满 30 天仍有人未签收，系统会邮件提醒未签收方，并向双方显示彼此的注册邮箱，直至双方签收。') }}</span>
     </p>
 
     <ExchangeContactLogsVue3

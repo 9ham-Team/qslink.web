@@ -61,7 +61,7 @@ Dockerfile 使用构建参数 `QSL_BUILD_REVISION` / `QSL_BUILD_CREATED` 同时�
 }
 ```
 
-`cards.items` 为 `CardPublic[]`。`latest` 按发布时间倒序，`popular` 按点赞数倒序；同赞数按发布时间倒序，同时间再按卡片 ID 倒序稳定分页。仅包含审核通过的卡片；本人和管理员访问也遵守此筛选。公开统计只计算这些卡片及其点赞。主页资料不含邮箱、地址、认证或审核数据；`liked` 随访问者登录状态变化。分页沿用公共接口约定。`url` 使用 `QSL_PUBLIC_ORIGIN`，未配置时为 `null`，前端使用当前 origin 构建链接。分享无需创建 token 或更改可见性，任何人都能直接访问 `/space/:uid`。
+`cards.items` 为 `CardPublic[]`。`latest` 按发布时间倒序，`popular` 按点赞数倒序；同赞数按发布时间倒序，同时间再按卡片 ID 倒序稳定分页。仅包含审核通过的卡片；本人和管理员访问也遵守此筛选。卡片数和获赞数只计算这些卡片及其点赞。另返回公开的 user.receiptStats，见换卡申请对象。主页资料不含邮箱、地址、认证或审核数据；`liked` 随访问者登录状态变化。分页沿用公共接口约定。`url` 使用 `QSL_PUBLIC_ORIGIN`，未配置时为 `null`，前端使用当前 origin 构建链接。分享无需创建 token 或更改可见性，任何人都能直接访问 `/space/:uid`。
 
 地址对象 `Address`：
 ```json
@@ -122,6 +122,10 @@ Dockerfile 使用构建参数 `QSL_BUILD_REVISION` / `QSL_BUILD_CREATED` 同时�
 }
 ```
 地址可见性规则：申请 `pending` / `rejected` / `cancelled` 时双方地址均不返回（`null`）；`approved` / `completed` 后，参与双方都能看到 `fromAddress` 与 `toAddress`（admin 全部可见）。
+
+签收统计：公开主页 user、UserPublic、CardDetail.owner、换卡双方摘要及 /api/me/exchanges 的 counts 均含 `receiptStats: { received, confirmed }`。只统计采用签收规则的新申请中现存的 approved / completed 记录。confirmed 为该用户参与的已确认交换数；received 为其中**对方**确认收到该用户所寄卡片的次数。每笔每人至多各计一次，未签收不意味着未投寄。删除卡片或用户级联删除记录时同步移出统计。
+
+签收详情：仅双方获得 `receiptPolicy`（新申请 true，历史申请 false）及已同意后的 `receipt: { mineAt, peerAt, peerEmail? }`。时间为 ISO 字符串，未签收为 null。新申请从同意时间 decidedAt 起满 30 × 24 小时、仍有任一方未签收时，双方各自可见对方的注册邮箱 peerEmail（对方账号正常且有邮箱），双签后不再返回。仅在服务端读取时判定，不依赖邮件投递。旁观管理员不获得上述签收详情。历史已完成记录不生成 receipt；历史未完成申请获同意后可补签并通知，但不计入公开统计、不发逾期提醒、不互显邮箱。
 
 换卡通联附件：创建申请可传 `contactLogIds: string[]`（选填，默认空，最多 100 条、不重复）。服务端仅校验记录存在且属于申请人，按提交顺序保存标准化字段快照；不按任何一方呼号、日期、波段、模式自动筛选或判断，不接受客户端直接提交快照代替 ID。任一记录无权访问或不存在时整批返回 400（fields.contactLogIds），不创建申请。`ExchangeItem.selectedContactLogs` 仅对参与双方返回所选记录快照（id 及标准化通联详情，旧申请/未选为 []），旁观管理员省略；第三方仍无权查看申请。后续个人资料变化或日志更新/删除不改变快照，不展示未勾选记录，不修改寄送地址权限。邮件只提示申请人附上的记录数量及自行核对，不发送通联明细。取消旧 hasContactLog 自动匹配字段。
 
@@ -214,6 +218,7 @@ body: `{ identifier, password }`（identifier = 用户名或邮箱，大小写�
   "canJudgeContest": false,
   "stats": { "cards": 3, "approvedCards": 2, "pendingCards": 1, "likesReceived": 24, "incomingPending": 2, "outgoingPending": 1, "completedExchanges": 4 },
   "recentIncoming": [ExchangeItem × ≤3],
+  "recentReceipts": [{ "id": "e_xxx", "box": "incoming", "peerName": "...", "cardTitle": "...", "receivedAt": "..." }], // 对方签收时间倒序，最多 3 条，不含联系方式
   "recentCards": [CardPublic × ≤3]
 }
 ```
@@ -305,8 +310,15 @@ body: `{ reason? }` → `{ exchange }`
 - 两种处理结果的邮件均包含卡片主人昵称/呼号与卡片标题，不包含申请留言、联系姓名或地址。仅成功的状态变更触发一次；未登录、无权处理、校验失败、重复/并发审批的失败请求、事务回滚均不触发。申请人已禁用或缺少邮箱时跳过。邮件配置、可信链接来源、提交后发送、不自动重试及投递失败不撤销状态的规则同创建申请；失败仍返回 200，不泄露申请人的邮箱或邮件服务细节。
 ### POST /api/exchanges/:id/cancel  🔒 (仅申请人)
 仅 pending → `{ exchange }`（status=cancelled）
+### POST /api/exchanges/:id/dispatch 🔒（仅换卡双方）
+请求体 `{ mailType: "ordinary" | "registered", trackingNumber?: string | null }`，返回 `{ exchange }`。仅 approved 时可登记或更正本人发出信息，不能指定另一方。平信不允许非空单号；挂号可暂不填，填写时使用英文字母、数字和连字符，至少包含一个字母或数字，原串最多 128 字符，去掉空格、转大写后最多 64 字符。重复提交相同信息不改变时间，修改保留首次登记时间，改回平信清除单号。未登录 401，非参与者 403，状态或参数不符 400。
+
+参与者看到的 ExchangeItem 在换卡获同意后含 `dispatch: { mine, peer }`，每方为 null（未登记）或 `{ sentAt, mailType, trackingNumber }`，无单号时 trackingNumber 为 null。双签后保留只读，历史已完成且无签收信息的记录不返回该字段。旁观管理员、公开页面及邮件不包含寄件明细。登记不是签收前提，不改变签收、公开统计、30 天起算时间或库存。
+
 ### POST /api/exchanges/:id/complete  🔒 (参与者双方)
-仅 approved → status=completed → `{ exchange }`
+无须请求体。仅批准后的换卡双方可确认本人收到实体卡片。首次签收保持 approved，双方都签收才变为 completed，返回 `{ exchange }`。不会重复扣库存。相同用户重试已签收记录幂等返回 200，不修改时间或再次发信。非参与者 403，未获同意或历史已完成记录 400。
+
+每次新的签收提交后向另一方发送通知，换卡记录显示双方进度。配置邮件服务和 QSL_PUBLIC_ORIGIN 后，服务启动及每小时检查到期记录，仅提醒仍未签收的各方；在数据库写锁中分别标记，提交后投递，明确投递失败时释放标记供下轮重试。账号禁用或邮箱缺失则跳过。邮件不含地址、留言、对方邮箱或通联明细。即时通知失败不撤销签收、不自动重试；提醒标记提交后若进程中断可能漏发，供应商接受投递不代表已送达。
 
 ## 6. 管理后台 🔒👑
 ### GET /api/admin/stats

@@ -321,6 +321,11 @@ export function createExchangeServicesVue3(platform: ApplicationContext): Exchan
       {},
       { signal },
     ),
+    dispatchExchange: (exchangeId, payload, signal) => platform.api.post<{ exchange: ExchangeItemVue3 }>(
+      '/api/exchanges/' + encodeURIComponent(exchangeId) + '/dispatch',
+      payload,
+      { signal },
+    ),
     completeExchange: (exchangeId, signal) => platform.api.post<{ exchange: ExchangeItemVue3 }>(
       '/api/exchanges/' + encodeURIComponent(exchangeId) + '/complete',
       {},

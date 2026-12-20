@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiptStats from '../components/ReceiptStats.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
 import CardTileVue3 from '../components/CardTile.vue';
@@ -81,7 +82,9 @@ onBeforeUnmount(() => {
       </div></div></section>
       <section class="g-space__collection" aria-labelledby="space-cards-title">
         <header class="g-space__heading"><div class="g-space__title"><h2 id="space-cards-title">{{ t('公开卡片') }}</h2>
-          <div class="g-space__stats"><span><b>{{ profile.user.stats.cards }}</b> {{ t('张公开卡片') }}</span><span><b>{{ profile.user.stats.likesReceived }}</b> {{ t('次喜欢') }}</span></div>
+          <div class="g-space__stats"><span><b>{{ profile.user.stats.cards }}</b> {{ t('张公开卡片') }}</span><span><b>{{ profile.user.stats.likesReceived }}</b> {{ t('次喜欢') }}</span>
+            <ReceiptStats :stats="profile.user.receiptStats" :t="t" />
+          </div>
         </div><div class="g-space__controls"><div class="g-space__views" role="group" :aria-label="t('卡片显示模式')">
           <button type="button" :aria-pressed="view === 'grid'" @click="setView('grid')">{{ t('紧凑') }}</button>
           <button type="button" :aria-pressed="view === 'large'" @click="setView('large')">{{ t('大图') }}</button>
