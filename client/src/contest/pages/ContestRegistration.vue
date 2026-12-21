@@ -7,6 +7,7 @@ import { useContestLeaveVue3 } from '../../composables/use-contest-leave';
 import DialogVue3 from '../../components/Dialog.vue';
 import ResponsiveImageVue3 from '../../components/ResponsiveImage.vue';
 const props = defineProps<{ services: ContestServicesVue3 }>(); const t = props.services.t;
+const registrationOpen = ref(props.services.registrationOpen());
 const user = ref(props.services.currentUser()), entry = ref<EntryVue3 | null>(null), cards = ref<ContestCardVue3[]>([]);
 const loading = ref(false), saving = ref(false), editing = ref(false), loaded = ref(false), stale = ref(false), error = ref(''), email = ref('');
 const selected = ref<string[]>([]), drafts = reactive<Record<string, string>>({}), fields = ref<Record<string, string>>({});
@@ -43,11 +44,11 @@ async function load() {
   try {
     const [registration, mine] = await Promise.all([
       props.services.get<{ entry: EntryVue3 | null }>(contestApiVue3 + '/entry', task.signal),
-      props.services.get<{ items: ContestCardVue3[] }>('/api/me/cards', task.signal),
+      registrationOpen.value ? props.services.get<{ items: ContestCardVue3[] }>('/api/me/cards', task.signal) : { items: [] },
     ]);
     if (!scope.valid(task.id)) return;
     entry.value = registration.entry; cards.value = mine.items.filter(card => card.status === 'approved');
-    resetDrafts(); editing.value = !entry.value; loaded.value = true; stale.value = false; props.services.resetEdits();
+    resetDrafts(); editing.value = registrationOpen.value && !entry.value; loaded.value = true; stale.value = false; props.services.resetEdits();
   } catch (failure) { if (scope.valid(task.id)) { error.value = (failure as Error).message || t('加载失败'); props.services.toast(error.value, 'error'); } }
   finally { if (scope.valid(task.id)) loading.value = false; }
 }
@@ -62,7 +63,7 @@ function confirmCards() {
   checkPicker.value = true;
 }
 async function submit() {
-  if (saving.value || loading.value || stale.value || !user.value) return;
+  if (!registrationOpen.value || saving.value || loading.value || stale.value || !user.value) return;
   error.value = ''; fields.value = {};
   if (!selected.value.length || selected.value.length > 2) { error.value = t('请选择 1–2 张参赛卡片'); return; }
   const invalid = selected.value.find(id => !validDescriptionVue3(drafts[id] || ''));
@@ -77,6 +78,11 @@ async function submit() {
   } catch (failure) {
     if (!scope.valid(task.id)) return;
     const problem = failure as ContestErrorVue3;
+    if (problem.code === 'REGISTRATION_CLOSED') {
+      registrationOpen.value = editing.value = false;
+      closeModals();
+      return;
+    }
     stale.value = problem.status === 409; fields.value = problem.fields || {};
     error.value = stale.value ? t('报名状态已变化。请先复制保留当前填写内容，再刷新报名状态后重试。') : problem.message || t('保存失败，请重试');
     props.services.toast(error.value, 'error');
@@ -85,12 +91,17 @@ async function submit() {
 void load();
 </script>
 
-<template><div class="f-contest container"><header class="page-head"><h1>{{ t('比赛报名') }}</h1><p>{{ t('第一届QSLink杯QSL卡片设计大赛') }}</p><a class="btn btn-soft" :href="contestPathVue3" data-link>{{ t('比赛信息') }}</a></header>
-  <section class="f-contest-registration" :aria-busy="loading || undefined"><div v-if="loading && !loaded" role="status"><p>{{ t('加载中…') }}</p><div class="skeleton skeleton-block" style="height:240px" aria-hidden="true"></div></div>
-  <div v-else-if="!user" class="f-contest-guest"><h3>{{ t('登录后报名') }}</h3><p>{{ t('登录后选择自己的卡片，提交作品说明和联系邮箱。') }}</p><a class="btn btn-primary" :href="'/login?next=' + encodeURIComponent(contestPathVue3 + '/registration')" data-link>{{ t('登录并返回报名') }}</a></div>
+<template><div class="f-contest container"><header class="page-head"><h1>{{ t(registrationOpen ? '比赛报名' : '报名状态') }}</h1><p>{{ t('第一届QSLink杯QSL卡片设计大赛') }}</p><a class="btn btn-soft" :href="contestPathVue3" data-link>{{ t('比赛信息') }}</a></header>
+  <section class="f-contest-registration" :aria-busy="loading || undefined">
+  <div v-if="!registrationOpen" class="f-contest-notice" role="status">
+    <p>{{ t('本届比赛报名已截止，不再接受新增或修改报名。') }}</p>
+    <a class="btn btn-primary" :href="contestPathVue3 + '/works'" data-link>{{ t('参赛作品') }}</a>
+  </div>
+  <div v-if="loading && !loaded" role="status"><p>{{ t('加载中…') }}</p><div class="skeleton skeleton-block" style="height:240px" aria-hidden="true"></div></div>
+  <div v-else-if="!user && registrationOpen" class="f-contest-guest"><h3>{{ t('登录后报名') }}</h3><p>{{ t('登录后选择自己的卡片，提交作品说明和联系邮箱。') }}</p><a class="btn btn-primary" :href="'/login?next=' + encodeURIComponent(contestPathVue3 + '/registration')" data-link>{{ t('登录并返回报名') }}</a></div>
   <template v-else><div v-if="error" class="f-contest-notice" role="alert"><p>{{ error }}</p><button class="btn btn-soft" type="button" :disabled="loading || saving" @click="load">{{ t(stale ? '刷新报名状态' : '重试') }}</button></div>
-    <div v-if="entry && !editing" class="f-contest-result" :class="'f-contest-result--' + entry.status"><span class="f-contest-result-icon" aria-hidden="true"><svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path v-if="entry.status === 'approved'" d="m8 12 3 3 5-6"/><path v-else-if="entry.status === 'pending'" d="M12 6v6l4 2"/><path v-else d="M12 7v6m0 3v1"/></svg></span><p class="f-contest-result-label">{{ t('我的报名') }}</p><h3>{{ t(statusLabel) }}</h3><p v-if="entry.status === 'rejected'" class="f-contest-result-note">{{ t('驳回原因') }}：{{ entry.reviewReason || t('请修改后重新提交。') }}</p><p class="f-contest-result-note">{{ t('已通过广场审核的图片在报名后即可展示和接受投票；作品说明审核通过后公开，待审核或驳回不影响图片投票。') }}</p>
-      <div class="f-contest-submitted-works"><article v-for="work in entry.works" :key="work.id" class="f-contest-submitted-work"><strong>{{ t('作品编号：{number}', { number: String(work.number).padStart(3, '0') }) }}</strong><h4>{{ work.card?.title || t('未命名卡片') }}</h4><p>{{ work.description }}</p></article></div><div class="f-contest-actions"><button class="btn btn-soft" type="button" :disabled="loading" @click="load">{{ t('刷新状态') }}</button><button class="btn btn-primary" type="button" :disabled="loading" @click="startEdit">{{ t('修改报名信息') }}</button></div>
+    <div v-if="entry && !editing" class="f-contest-result" :class="'f-contest-result--' + entry.status"><span class="f-contest-result-icon" aria-hidden="true"><svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path v-if="entry.status === 'approved'" d="m8 12 3 3 5-6"/><path v-else-if="entry.status === 'pending'" d="M12 6v6l4 2"/><path v-else d="M12 7v6m0 3v1"/></svg></span><p class="f-contest-result-label">{{ t('我的报名') }}</p><h3>{{ t(statusLabel) }}</h3><p v-if="entry.status === 'rejected'" class="f-contest-result-note">{{ t('驳回原因') }}：{{ entry.reviewReason || (registrationOpen ? t('请修改后重新提交。') : '—') }}</p><p v-if="registrationOpen" class="f-contest-result-note">{{ t('已通过广场审核的图片在报名后即可展示和接受投票；作品说明审核通过后公开，待审核或驳回不影响图片投票。') }}</p>
+      <div class="f-contest-submitted-works"><article v-for="work in entry.works" :key="work.id" class="f-contest-submitted-work"><strong>{{ t('作品编号：{number}', { number: String(work.number).padStart(3, '0') }) }}</strong><h4>{{ work.card?.title || t('未命名卡片') }}</h4><p>{{ work.description }}</p></article></div><div class="f-contest-actions"><button class="btn btn-soft" type="button" :disabled="loading" @click="load">{{ t('刷新状态') }}</button><button v-if="registrationOpen" class="btn btn-primary" type="button" :disabled="loading" @click="startEdit">{{ t('修改报名信息') }}</button></div>
     </div>
     <template v-else-if="editing && loaded"><p class="f-contest-form-intro">{{ t('每个账号一份报名，最多选择 2 件作品；上传卡片时勾选「审核通过后自动参赛」的作品也计入此上限。已通过广场审核的图片提交报名后即可展示和接受投票；作品说明审核通过后公开，修改报名资料需重新审核说明。') }}</p><p v-if="missing" class="f-contest-review">{{ t('原报名卡片已不可用或未通过广场审核，请重新选择已通过审核的卡片。') }}</p>
     <p v-if="!cards.length && !selected.length">{{ t('暂无可参赛卡片。请先上传卡片并通过广场审核，再回来报名。') }}</p><div class="f-contest-actions"><a class="btn btn-soft" href="/dashboard/cards/new" data-link>{{ t('上传卡片') }}</a><a class="btn btn-ghost" href="/dashboard/cards" data-link>{{ t('我的卡片') }}</a></div>

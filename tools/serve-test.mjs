@@ -67,7 +67,7 @@ export async function serveTestVue3() {
   try {
     await pg.initialise();
     await pg.start();
-    child = spawn(process.execPath, ['tools/start.mjs'], {
+    child = spawn(process.execPath, ['--import', './tests/helpers/open-contest.mjs', 'tools/start.mjs'], {
       windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, NODE_ENV: 'test', QSL_HOST: '127.0.0.1', QSL_PORT: '18787',
         QSL_DATA_DIR: path.join(dir, 'data'), QSL_SEED_DEMO: 'true', QSL_DB_SCHEMA: 'public',

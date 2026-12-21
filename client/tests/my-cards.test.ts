@@ -57,7 +57,7 @@ function makeServices(overrides: Partial<CardManageServicesVue3> = {}) {
     updateCardStock: vi.fn(),
     deleteCard: vi.fn().mockResolvedValue({ ok: true }),
     shareCard: vi.fn().mockResolvedValue(true),
-    getContestEntry: vi.fn(),
+    registrationOpen: () => true, getContestEntry: vi.fn(),
     createImageProcessor: () => ({ process: vi.fn(), destroy: vi.fn() }),
     setLeaveGuard: () => () => {},
     ...overrides,

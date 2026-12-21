@@ -260,7 +260,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <section class="f-contest-entry-guide" aria-labelledby="fMyCardsContestTitle">
+    <section v-if="services.registrationOpen()" class="f-contest-entry-guide" aria-labelledby="fMyCardsContestTitle">
       <div class="f-contest-entry-guide-copy">
         <h2 id="fMyCardsContestTitle">
           <IconVue3 name="trophy" :size="20" />

@@ -88,7 +88,7 @@ onMounted(load);
                 <span v-if="card.callSign" class="badge badge-slate">{{ card.callSign }}</span>
               </div>
               <div v-if="card.contestOptIn" class="a-contest-auto-info is-compact">
-                <span class="a-contest-auto-tag"><Icon name="trophy" :size="14" />{{ t('自动参赛') }}</span>
+                <span class="a-contest-auto-tag"><Icon name="trophy" :size="14" />{{ t(platform.store.config?.contestRegistrationOpen ? '自动参赛' : '曾勾选自动参赛') }}</span>
                 <p>{{ card.contestDescription || t('参赛说明缺失，无法自动参赛') }}</p>
               </div>
               <div class="a-pending-actions">
