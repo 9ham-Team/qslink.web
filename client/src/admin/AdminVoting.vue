@@ -27,14 +27,27 @@ async function save() {
   } catch(err) { if (api.live()) { stale.value = conflict(err); error.value = props.platform.t(stale.value ? '投票配置已更新，请刷新投票配置后重新保存。' : message(err)); } }
   finally { if (api.live()) busy.value = false; }
 }
-async function download() {
-  if (downloading.value) return; downloading.value = true;
-  try { await api.download(CONTEST_API + '/votes.xlsx','qsl-design-2026-11-votes.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
-  catch(err) { if (api.live()) error.value = props.platform.t(message(err)); }
+const downloadError = ref('');
+async function download(judgingOnly: boolean) {
+  if (downloading.value) return;
+  downloading.value = true; downloadError.value = '';
+  try {
+    await api.download(CONTEST_API + '/votes.xlsx' + (judgingOnly ? '?scope=judging' : ''),
+      judgingOnly ? 'qsl-design-2026-11-votes-judging.xlsx' : 'qsl-design-2026-11-votes.xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+  catch(err) { if (api.live()) downloadError.value = props.platform.t(message(err)); }
   finally { if (api.live()) downloading.value = false; }
 }
 let clock: ReturnType<typeof setInterval>;
 onMounted(() => { void load(); clock = setInterval(() => { now.value = Date.now(); },1000); });
 onBeforeUnmount(() => clearInterval(clock));
 </script>
-<template><section class="a-contest-section"><h2>{{ platform.t('投票管理') }}</h2><AdminFeedback v-if="!voting" :loading="loading" :error="error" :t="platform.t" @retry="load" /><form v-if="voting" class="a-contest-voting-form" @submit.prevent="save"><p class="a-contest-voting-status" role="status">{{ platform.t('当前状态') }}：{{ platform.t(status) }}</p><p class="muted">{{ platform.t('所有输入均为北京时间（UTC+08:00 / Asia/Shanghai），不使用设备当地时区。两项均留空并保存可关闭投票；开始时间必须早于结束时间。') }}</p><div class="a-contest-voting-times"><label>{{ platform.t('开始时间（北京时间 UTC+08:00）') }}<input v-model="draft.startsAt" name="startsAt" type="datetime-local" step="0.001" class="input" :disabled="busy || loading"></label><label>{{ platform.t('结束时间（北京时间 UTC+08:00）') }}<input v-model="draft.endsAt" name="endsAt" type="datetime-local" step="0.001" class="input" :disabled="busy || loading"></label></div><p role="alert" class="a-hint-error">{{ error }}</p><div class="a-announcement-actions"><button type="submit" class="btn btn-primary" :disabled="busy || loading || stale">{{ platform.t('保存投票时间') }}</button><button type="button" class="btn btn-ghost" :disabled="busy || loading" @click="load">{{ platform.t('刷新投票配置') }}</button><button type="button" class="btn btn-ghost" :disabled="downloading" @click="download">{{ platform.t('下载当前投票 XLSX') }}</button></div></form></section></template>
+<template><section class="a-contest-section"><h2>{{ platform.t('投票管理') }}</h2><AdminFeedback v-if="!voting" :loading="loading" :error="error" :t="platform.t" @retry="load" /><form v-if="voting" class="a-contest-voting-form" @submit.prevent="save"><p class="a-contest-voting-status" role="status">{{ platform.t('当前状态') }}：{{ platform.t(status) }}</p><p class="muted">{{ platform.t('所有输入均为北京时间（UTC+08:00 / Asia/Shanghai），不使用设备当地时区。两项均留空并保存可关闭投票；开始时间必须早于结束时间。') }}</p><div class="a-contest-voting-times"><label>{{ platform.t('开始时间（北京时间 UTC+08:00）') }}<input v-model="draft.startsAt" name="startsAt" type="datetime-local" step="0.001" class="input" :disabled="busy || loading"></label><label>{{ platform.t('结束时间（北京时间 UTC+08:00）') }}<input v-model="draft.endsAt" name="endsAt" type="datetime-local" step="0.001" class="input" :disabled="busy || loading"></label></div><p role="alert" class="a-hint-error">{{ error }}</p><div class="a-announcement-actions"><button type="submit" class="btn btn-primary" :disabled="busy || loading || stale">{{ platform.t('保存投票时间') }}</button><button type="button" class="btn btn-ghost" :disabled="busy || loading" @click="load">{{ platform.t('刷新投票配置') }}</button></div>
+  <p class="muted">{{ platform.t('全量表包含隐藏和待审作品，并标明未参与评审的原因。核分时请选仅导出有效评审作品，按作品 ID 匹配，不要按行号合并。') }}</p>
+  <div class="a-announcement-actions">
+    <button type="button" class="btn btn-ghost" :disabled="downloading" @click="download(false)">{{ platform.t('下载当前投票 XLSX') }}</button>
+    <button type="button" class="btn btn-soft" :disabled="downloading" @click="download(true)">{{ platform.t('仅导出有效评审作品 XLSX') }}</button>
+  </div>
+  <p v-if="downloadError" role="alert" class="a-hint-error">{{ downloadError }}</p>
+</form></section></template>

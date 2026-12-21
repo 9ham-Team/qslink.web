@@ -113,6 +113,8 @@ AI 材料 ZIP 由管理员下载后手动使用，含固定编号目录的正面
 
 后台仅管理员可读取和保存 `/api/admin/contests/:eventKey/voting`，以北京时间编辑起止时间并显式转换时区，提交 `{ startsAt, endsAt, expectedRevision }`；使用返回的 `voting.revision` 防止旧表单覆盖新配置，冲突时刷新并提示。`GET /api/admin/contests/:eventKey/votes.xlsx` 下载真实 XLSX，含“作品汇总”和“逐票明细”两表，不能以改扩展名的 CSV 冒充。下载通过有鉴权的请求处理，不把令牌放入 URL；后台入口隐藏不代替服务端管理员校验。详细响应和错误码见 `docs/API.md`。
 
+投票管理保留全量下载，汇总中标注是否参与评审及未纳入原因。核分时选择“仅导出有效评审作品 XLSX”（`scope=judging`），汇总及逐票明细均限定为当前有效的冻结材料，无材料时提示管理员检查。按作品 ID 对账，保留原编号及跳号，避免把 Excel 行号误当作品编号。
+
 路由传参：`render(container, ctx)`，`ctx = { path, params: {id?, token?}, query: URLSearchParams }`。
 `render` 可返回 cleanup 函数（如 3D 动画销毁）。导航后容器自动清空。
 

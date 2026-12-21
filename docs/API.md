@@ -480,6 +480,10 @@ body：`{ status: "approved" | "rejected", reviewReason?, expectedRevision }`。
 
 ### GET /api/admin/contests/:eventKey/votes.xlsx 🔒👑
 
+可选参数 `scope=all|judging`。默认 `all` 保留全量历史，文件名为 `<eventKey>-votes.xlsx`。“作品汇总”保留原有前十列，追加“是否参与评审”和“未参与评审原因”，可按列筛选。“是”表示已生成评审材料且当前仍满足评审资格，与评委是否已打分无关。隐藏、撤回、报名待审、审核未通过或尚无评审材料的作品会显示对应原因。
+
+`scope=judging` 下载 `<eventKey>-votes-judging.xlsx`，仅包含导出时评委工作台“全部作品”中的有效材料，按固定编号升序保留跳号，使用冻结编号和评审标题（第 5 列），包括零票作品。“逐票明细”仅列同一批作品的投票。按作品 ID 与人工评分表匹配，不按行号或标题匹配。两种导出均不触发材料同步，不读取评委分数、评语或修改完成标记。非法或重复的 `scope` 返回 400；仅评审模式下没有有效材料返回 `409 NO_JUDGING_MATERIALS`，不回退为全量。
+
 仅管理员，返回真实 XLSX 工作簿二进制，不以 CSV/HTML 改后缀冒充；`Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`，`Content-Disposition` 为附件。包含两个工作表：**作品汇总**（作品 ID、固定编号、当前公开/隐藏及报名状态、作者公开资料、提交时间、累计票数）及 **逐票明细**（票 ID、作品 ID/编号、投票账号资料或注销脱敏标记、投票日期与时间，以及仍在保留期内的诊断摘要）。北京时间投票日期与 UTC 时间分别标明时区，保留期已到的摘要不得导出；不导出原始诊断材料。隐藏或删除作品的历史票据仍供计票核对，注销不清空累计票数，相关账号资料须脱敏。未登录为 `401`，非管理员为 `403`，不能仅靠隐藏导出按钮保护。管理操作应记录操作者、赛事及时间的审计信息，不记录原始诊断材料。
 
 ### 独立人工评审接口 🔒
