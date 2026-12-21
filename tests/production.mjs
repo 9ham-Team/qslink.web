@@ -394,6 +394,22 @@ test('contest HTTP separates description review from voting and exports newly ap
   const votingConfig = await request(app.base, '/api/admin/contests/qsl-design-2026-11/voting', { method: 'PUT', token: f.adminToken,
     body: { expectedRevision: 0, startsAt: new Date(Date.now() - 60000).toISOString(), endsAt: new Date(Date.now() + 3600000).toISOString() } });
   assert.equal(votingConfig.status, 200);
+  // Opening voting must not reopen submissions via an old tab or a direct API call.
+  const author = f.extraTokens.author;
+  const entryRoute = '/api/contests/qsl-design-2026-11/entry';
+  const existing = await (await request(app.base, entryRoute, { token: author })).json();
+  const late = { works: [{ cardId: 'card1', description: 'Late change' }], contactEmail: 'author@example.test' };
+  for (const [method, path, token, body] of [
+    ['PUT', entryRoute, f.extraTokens.outsider, late],
+    ['PUT', entryRoute, author, { ...late, expectedRevision: existing.entry.revision }],
+    ['POST', '/api/cards', author, { title: 'Late', frontImage: '/uploads/original.png', contestOptIn: true, contestDescription: 'Late' }],
+    ['PUT', '/api/cards/card1', author, { contestOptIn: true, contestDescription: 'Late' }],
+  ]) {
+    const response = await request(app.base, path, { method, token, body });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error.code, 'REGISTRATION_CLOSED');
+  }
+  assert.deepEqual(await (await request(app.base, entryRoute, { token: author })).json(), existing);
   const pending = await (await request(app.base, worksRoute)).json();
   assert.equal(pending.items.length, 2);
   assert.ok(pending.items.every(w => w.description === '' && w.card.frontImage));
@@ -880,7 +896,7 @@ test('production config fails closed for missing paths/origin/demo flag and inse
 test('default development startup has no implicit demo accounts', async t => {
   const dir = await temp(t);
   const app = await start(t, dir, { NODE_ENV: 'development', QSL_PUBLIC_ORIGIN: '' });
-  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null });
+  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null, contestRegistrationOpen: false });
   const db = await databases.get(dir).db.transaction(unit => unit.data);
   assert.equal(db.users.length, 0);
   assert.equal(db.cards.length, 0);
@@ -913,7 +929,7 @@ test('offline initialization is idempotent, never stores plaintext, and producti
   assert.equal(JSON.stringify(await databases.get(dir).db.transaction(unit => unit.data)), original);
 
   const app = await start(t, dir);
-  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null });
+  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null, contestRegistrationOpen: false });
   assert.equal((await (await fetch(app.base + '/api/cards')).json()).total, 0);
   for (const identifier of ['admin', 'bg7mom']) {
     assert.equal((await request(app.base, '/api/auth/login', { method: 'POST', body: { identifier, password: 'Admin@123456' } })).status, 401);

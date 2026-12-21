@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
+import registration from '../server/lib/contest-registration.js';
 import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { fixture } from './helpers/database.mjs';
@@ -40,7 +42,7 @@ const adminPath = '/api/admin/contests/:eventKey/entries';
 const detailPath = adminPath + '/:id';
 const reviewPath = detailPath + '/review';
 
-async function testAutoEntry() {
+async function testAutoEntry(closeRegistration) {
   const f = await fixture();
   const now = new Date().toISOString();
   const user = (id, role = 'user') => ({ id, username: id, email: id + '@example.test', displayName: id, callSign: '', bio: '', avatarColor: '#123456', role, status: 'active', passwordHash: 'test-only', address: null, createdAt: now, updatedAt: now });
@@ -123,6 +125,34 @@ async function testAutoEntry() {
     own = await entry();
     assert.equal(own.status, 'pending', 'manually edited description is not auto-approved by another card');
     assert.equal(own.works.find(work => work.cardId === 'b').description, '手动修改说明');
+
+    // Manual selection can withdraw c while the original gallery opt-in remains set.
+    await call(contests.routes, 'PUT', entryPath, { body: {
+      works: [{ cardId: 'b', description: '手动修改说明' }],
+      contactEmail: own.contactEmail, expectedRevision: own.revision,
+    } });
+    own = await entry();
+    closeRegistration();
+    const closed = err => err.status === 409 && err.code === 'REGISTRATION_CLOSED';
+    const optIn = { contestOptIn: true, contestDescription: 'late entry' };
+    await assert.rejects(call(contests.routes, 'PUT', entryPath, { body: { expectedRevision: own.revision,
+      works: [{ cardId: 'd', description: 'replace' }], contactEmail: own.contactEmail } }), closed);
+    await assert.rejects(call(cards.routes, 'POST', '/api/cards', {
+      body: withLegalConsent('POST', '/api/cards', { ...optIn, title: 'late', frontImage: '/uploads/test.png' }),
+    }), closed);
+    for (const [routes, pattern, viewer] of [[cards.routes, '/api/cards/:id', 'owner'], [admin.routes, '/api/admin/cards/:id', 'admin']]) {
+      await assert.rejects(call(routes, 'PUT', pattern, { viewer, id: 'd', body: optIn }), closed);
+    }
+    assert.equal((await approve('a')).body.contestAutoEntry, undefined, 'no opt-in');
+    // Approval must not resurrect withdrawn work c, create new work d, or overwrite b.
+    for (const id of ['c', 'd']) {
+      const result = await approve(id);
+      assert.equal(result.body.card.status, 'approved');
+      assert.deepEqual(result.body.contestAutoEntry, { status: 'skipped', reason: 'closed' });
+    }
+    await approve('b');
+    assert.deepEqual(await entry(), own);
+    assert.equal((await publicWorks()).total, 1);
   } finally {
     await f.cleanup();
   }
@@ -416,6 +446,8 @@ async function testContestVoting() {
 }
 
 export async function testContests() {
+  assert.equal(registration.isOpen(Date.parse('2026-12-20T23:59:59.999+08:00')), true);
+  assert.equal(registration.isOpen(Date.parse('2026-12-21T00:00:00+08:00')), false);
   const f = await fixture();
   const second = new database.Database(f);
   const now = new Date().toISOString();
@@ -442,6 +474,8 @@ export async function testContests() {
   const submit = (body = payload, options = {}) => call(contests.routes, 'PUT', entryPath, { ...options, body }).then(result => result.body.entry);
   const review = (entry, status = 'approved', options = {}) => call(contests.routes, 'PUT', reviewPath, { viewer: 'admin', id: entry.id, body: { status, reviewReason: status === 'rejected' ? '请完善作品说明' : '', expectedRevision: entry.revision }, ...options }).then(result => result.body.entry);
   const rejects = (promise, status, message) => assert.rejects(promise, err => err.status === status, message);
+  let open = true;
+  const registrationClock = mock.method(registration, 'isOpen', () => open);
   const assertPending = (entry, previous) => {
     assert.equal(entry.status, 'pending');
     assert.equal(entry.revision, previous.revision + 1);
@@ -745,10 +779,11 @@ export async function testContests() {
     await f.db.transaction(unit => {
       assert.ok(unit.data.contestWorks.filter(work => [1, 2].includes(work.number)).every(work => work.cardId === null && work.entryId === null && work.description === ''));
     });
-    await testAutoEntry();
     await testContestVoting();
+    await testAutoEntry(() => { open = false; });
     console.log('[contests] migration, numbered works, permissions, privacy, search, pagination, revisions, moderation, tombstones, auto entry and voting passed');
   } finally {
+    registrationClock.mock.restore();
     await second.close();
     await f.cleanup();
   }

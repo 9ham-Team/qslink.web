@@ -13,7 +13,7 @@ export function contestFixtureVue3() {
   const shareCleanup = vi.fn();
   const services: ContestServicesVue3 = {
     t: (source, values) => source.replace(/\{(\w+)\}/g, (whole, key) => values && key in values ? String(values[key]) : whole),
-    user: () => user, currentUser: () => user, onAuth: fn => { auth.add(fn); return () => auth.delete(fn); },
+    registrationOpen: () => true, user: () => user, currentUser: () => user, onAuth: fn => { auth.add(fn); return () => auth.delete(fn); },
     get: vi.fn(), put: vi.fn(), post: vi.fn(), resetEdits: vi.fn(), scrollHash: vi.fn(), navigate: vi.fn(), toast: vi.fn(), setQuery: vi.fn(), formatDate: value => value,
     image: vi.fn(), placeholder: '/assets/stamp.svg', createViewer: vi.fn(() => viewer),
     copyText:vi.fn(),sharing:{getUrl:vi.fn().mockResolvedValue('https://example.test/works/test'),poster:vi.fn(),qr:vi.fn(()=>document.createElement('canvas'))}, privateImage: vi.fn().mockResolvedValue(new Blob(['private image'])),

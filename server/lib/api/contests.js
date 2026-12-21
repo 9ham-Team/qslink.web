@@ -6,6 +6,7 @@ const { isObj, str, parsePagination, parseEnum } = require('../validate');
 const { createId, paginate } = require('../db');
 const { requireContest, resetEntry, entryWorks, entryView } = require('../contests');
 const contestVoting = require('../contest-voting');
+const registration = require('../contest-registration');
 
 function checkRevision(body, entry) {
   if (!Number.isInteger(body.expectedRevision) || body.expectedRevision < 1) {
@@ -46,6 +47,7 @@ function ownEntry(ctx) {
 async function saveEntry(ctx) {
   const user = auth.requireUser(ctx);
   requireContest(ctx.params.eventKey);
+  registration.requireOpen();
   const body = isObj(ctx.body) ? ctx.body : {};
   const entry = ctx.db.find('contestEntries', (item) => item.eventKey === ctx.params.eventKey && item.userId === user.id);
   if (entry) checkRevision(body, entry);

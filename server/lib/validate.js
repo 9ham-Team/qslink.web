@@ -6,6 +6,7 @@
  */
 
 const { badRequest } = require('./errors');
+const registration = require('./contest-registration');
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -92,6 +93,7 @@ function parseContestAutoEntry(body, fields, patch) {
     patch.contestDescription = null;
     return;
   }
+  registration.requireOpen();
   const description = str(body.contestDescription);
   if (!description || size(description) > 2000 || description.includes('\0')) {
     fields.contestDescription = '参赛说明需为 1-2000 个字符';

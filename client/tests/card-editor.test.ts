@@ -19,6 +19,7 @@ function makeServices(overrides: Partial<CardManageServicesVue3> = {}) {
   let leaveGuard: ((ctx: { type: 'navigate' | 'pop'; to: string }) => boolean | Promise<boolean>) | null = null;
 
   const services: CardManageServicesVue3 = {
+    registrationOpen: () => true,
     t: s => s,
     user: () => currentUser,
     onAuth: fn => {
@@ -82,6 +83,30 @@ function makeCtx(id?: string): RouteContextVue3 {
 }
 
 describe('CardEditor', () => {
+  it('preserves an existing opt-in on ordinary edits after registration closes', async () => {
+    const { services } = makeServices({
+      registrationOpen: () => false,
+      getCardDetail: vi.fn().mockResolvedValue({
+        card: { id: 'c1', title: '参赛卡片', ratio: { w: 3, h: 2 }, frontImage: '/uploads/front.webp',
+          contestOptIn: true, contestDescription: '原说明', contestWork: { number: 12 } },
+        owner: { id: 'u1', uid: 'u1' },
+      }),
+    });
+    const wrapper = mount(CardEditorVue3, { props: { ctx: makeCtx('c1'), services } });
+    await flushPromises();
+    expect(services.getContestEntry).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-contest-auto]').exists()).toBe(false);
+    await wrapper.find('#fCardTitle').setValue('更新标题');
+    await wrapper.find('[name="contentConsent"]').setValue(true);
+    await wrapper.find('.f-editor-actions [data-submit]').trigger('click');
+    await flushPromises();
+    const payload = vi.mocked(services.updateCard).mock.calls[0][1];
+    expect(payload.title).toBe('更新标题');
+    expect(payload).not.toHaveProperty('contestOptIn');
+    expect(payload).not.toHaveProperty('contestDescription');
+    wrapper.unmount();
+  });
+
   it('validates Unicode limits, keeps 3D viewer stable on text input, and submits converted WebP with consent', async () => {
     const { services, viewer, createViewer, processor } = makeServices();
     const wrapper = mount(CardEditorVue3, { props: { ctx: makeCtx(), services } });
