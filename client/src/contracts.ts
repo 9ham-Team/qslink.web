@@ -176,6 +176,7 @@ export interface DemoAccountVue3 {
 }
 
 export interface AppConfigVue3 {
+  contestRegistrationOpen?: boolean;
   demo?: boolean;
   demoAccounts?: DemoAccountVue3[];
   build?: { revision?: string; created?: string } | null;
@@ -391,7 +392,7 @@ export interface CardCreatePayloadVue3 {
   frontImage: string;
   backImage?: string;
   stock: number | null;
-  contestOptIn: boolean;
+  contestOptIn?: boolean;
   contestDescription?: string;
 }
 
@@ -409,6 +410,7 @@ export interface ImageProcessorVue3 {
 }
 
 export interface CardManageServicesVue3 extends ServicesVue3 {
+  registrationOpen(): boolean;
   token(): string | null;
   i18nError(source: string): string;
   resetEdits(): void;

@@ -40,6 +40,7 @@ interface EditorImageState {
 
 const cardId = computed(() => props.ctx.params?.id || '');
 const isEdit = computed(() => !!cardId.value);
+const registrationOpen = ref(props.services.registrationOpen());
 
 const title = ref('');
 const callSign = ref('');
@@ -528,7 +529,7 @@ async function onSubmit() {
   }
   fieldErrors.value.consent = undefined;
 
-  if (contestOptIn.value) {
+  if (registrationOpen.value && contestOptIn.value) {
     const cLen = codePointLengthVue3(contestDescription.value.trim());
     if (!cLen || cLen > CARD_LIMITS_VUE3.contestDescription) {
       fieldErrors.value.contest = props.services.t('参赛说明须为 1–2000 字');
@@ -571,9 +572,10 @@ async function onSubmit() {
       notes: values.notes,
       ratio: { w: values.ratio.w, h: values.ratio.h },
       frontImage: values.frontImage,
-      contestOptIn: contestOptIn.value,
+      // Omitting the fields preserves a prior opt-in. Sending false withdraws it.
+      ...(registrationOpen.value ? { contestOptIn: contestOptIn.value } : {}),
       ...(values.backImage ? { backImage: values.backImage } : {}),
-      ...(contestOptIn.value ? { contestDescription: contestDescription.value.trim() } : {}),
+      ...(registrationOpen.value && contestOptIn.value ? { contestDescription: contestDescription.value.trim() } : {}),
     };
 
     if (isEdit.value) {
@@ -589,9 +591,10 @@ async function onSubmit() {
     props.services.resetEdits();
     props.services.toast(
       isEdit.value
-        ? (contestOptIn.value
+        ? (registrationOpen.value && contestOptIn.value
           ? props.services.t('修改已提交，需重新审核；通过后保持自动参赛')
           : props.services.t('修改已提交，需重新审核'))
+        : !registrationOpen.value ? props.services.t('已提交审核，通过后将出现在卡片广场')
         : (contestOptIn.value
           ? props.services.t('卡片已提交审核，通过后将自动参赛')
           : props.services.t('卡片已提交审核。想参赛，请在审核通过后前往「比赛报名」完成报名。')),
@@ -601,7 +604,8 @@ async function onSubmit() {
     props.services.navigate('/dashboard/cards');
   } catch (err) {
     if (!active || reqGen !== generation || abort.signal.aborted || currentUserKey !== userKeyAtStart) return;
-    const apiErr = err as { fields?: Record<string, string>; isNetwork?: boolean; message?: string };
+    const apiErr = err as { code?: string; fields?: Record<string, string>; isNetwork?: boolean; message?: string };
+    if (apiErr.code === 'REGISTRATION_CLOSED') registrationOpen.value = false;
     if (apiErr.fields) mapServerFields(apiErr.fields);
     if (apiErr.isNetwork) {
       networkNotice.value = props.services.t('网络连接失败，请确认服务已启动后重试。');
@@ -614,7 +618,7 @@ async function onSubmit() {
 }
 
 async function loadContestState() {
-  if (!active || !props.services.user()) return;
+  if (!registrationOpen.value || !active || !props.services.user()) return;
   const reqGen = generation;
   const userKeyAtStart = currentUserKey;
   contestController?.abort();
@@ -893,7 +897,7 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <section v-if="!isEdit" class="f-contest-entry-guide" aria-labelledby="fEditorContestTitle">
+      <section v-if="!isEdit && registrationOpen" class="f-contest-entry-guide" aria-labelledby="fEditorContestTitle">
         <div class="f-contest-entry-guide-copy">
           <h2 id="fEditorContestTitle">
             <IconVue3 name="trophy" :size="20" />
@@ -1232,7 +1236,7 @@ onBeforeUnmount(() => {
             <p v-if="fieldErrors.consent" class="f-error" data-consent-error role="alert">{{ fieldErrors.consent }}</p>
           </div>
 
-          <div class="f-form-card f-contest-auto" data-contest-auto>
+          <div v-if="registrationOpen" class="f-form-card f-contest-auto" data-contest-auto>
             <label class="f-consent f-contest-auto-toggle">
               <input
                 type="checkbox"
@@ -1354,7 +1358,7 @@ onBeforeUnmount(() => {
     />
 
     <DialogVue3
-      v-if="contestModalOpen"
+      v-if="registrationOpen && contestModalOpen"
       :title="services.t('参赛说明')"
       :t="services.t"
       size="md"

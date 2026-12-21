@@ -8,6 +8,7 @@ export function createContestServicesVue3(platform: ContestRuntime): ContestServ
     put: (path, payload, signal) => platform.api.put(path, payload, { signal }),
     post: (path, payload, signal) => platform.api.post(path, payload, { signal }),
     currentUser: () => platform.store.user,
+    registrationOpen: () => platform.store.config?.contestRegistrationOpen === true,
     resetEdits: () => platform.i18n.resetEdits(),
     scrollHash: () => { platform.scrollToHash(); },
     createViewer: (root, options) => platform.card3d.create(root, options),

@@ -56,11 +56,11 @@ const langLabel = computed(() => (isEnglish.value ? '切换到中文' : 'Switch 
 const pendingCount = computed(() => props.user?.stats?.pendingExchanges || 0);
 const pendingLabel = computed(() => (pendingCount.value > 99 ? '99+' : String(pendingCount.value)));
 
-const contestLinks = [
+const contestLinks = computed(() => [
   { href: CONTEST_PATH, label: '比赛信息' },
-  { href: CONTEST_PATH + '/registration', label: '比赛报名' },
+  ...(props.platform.store.config?.contestRegistrationOpen ? [{ href: CONTEST_PATH + '/registration', label: '比赛报名' }] : []),
   { href: CONTEST_PATH + '/works', label: '参赛作品' },
-];
+]);
 
 let lastContestRoute = props.currentPath;
 let resizeObserver: ResizeObserver | null = null;

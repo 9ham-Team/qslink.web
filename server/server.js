@@ -23,6 +23,7 @@ const {
 const auth = require('./lib/auth');
 const { Database } = require('./lib/db');
 const { readConfig, assertProductionData } = require('./lib/config');
+const registration = require('./lib/contest-registration');
 const { createAuthLimiter } = require('./lib/rate-limit');
 const { imageWidth, imageVariant } = require('./lib/image-variants');
 const contestVoting = require('./lib/contest-voting');
@@ -94,7 +95,8 @@ function publicConfig(ctx) {
         role: account.role === 'admin' ? '管理员' : '普通用户',
       }))
     : [];
-  return { body: { demo: ctx.config.demo, demoAccounts: accounts, build: publicBuild } };
+  return { body: { demo: ctx.config.demo, demoAccounts: accounts, build: publicBuild,
+    contestRegistrationOpen: registration.isOpen() } };
 }
 
 function publicStats(ctx) {

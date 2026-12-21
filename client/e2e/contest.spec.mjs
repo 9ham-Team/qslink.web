@@ -44,6 +44,34 @@ test('Vue contest layouts preserve rules, news and prize progress in both langua
     .toBeLessThan(30);
 });
 
+test('closed registration preserves contest pages and ordinary uploads', async ({ page, request }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/api/config', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), contestRegistrationOpen: false } });
+  });
+  for (const path of [eventPath, eventPath + '/alternate']) {
+    await page.goto(path);
+    await expect(page.getByText('本届比赛报名已截止', { exact: true })).toBeVisible();
+    await expect(page.locator('a[href$="/registration"]')).toHaveCount(0);
+    await expect(page.locator('.f-contest a[href$="/works"]')).toBeVisible();
+    await expect(page.locator('.f-contest-prizes')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  }
+  await page.goto(eventPath + '/registration');
+  await expect(page.locator('.f-contest-registration')).toContainText('本届比赛报名已截止');
+  await expect(page.locator('.f-contest-registration form, .f-contest-guest')).toHaveCount(0);
+  const { users } = await sessions(request);
+  await authenticate(page, users[0], '/dashboard/cards');
+  await expect(page.locator('a[href="/dashboard/cards/new"]').first()).toBeVisible();
+  await expect(page.locator('.f-contest-entry-guide')).toHaveCount(0);
+  await page.evaluate(() => window.__appTest.navigate('/dashboard/cards/new'));
+  await expect(page.locator('#fCardTitle')).toBeVisible();
+  await expect(page.locator('[data-contest-optin], .f-contest-entry-guide')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('real registration, moderation, public work details and non-optimistic voting — vue3', async ({ page, request }, testInfo) => {
   const { admin, users } = await sessions(request);
   const user = users[testInfo.project.name === 'desktop' ? 0 : 1];

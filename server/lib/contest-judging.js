@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const sharp = require('sharp');
 const auth = require('./auth');
 const { requireContest } = require('./contests');
-const { reviewedWork } = require('./contest-voting');
+const { reviewedWork, materials } = require('./contest-materials');
 const { withImageSlot } = require('./image-variants');
 const { badRequest, conflict, forbidden, notFound, payloadTooLarge } = require('./errors');
 
@@ -38,12 +38,6 @@ async function setting(ctx) {
 }
 async function judges(ctx) {
   return (await ctx.db.client.query('SELECT * FROM "contestJudges" WHERE "eventKey"=$1 ORDER BY slot', [scope(ctx)])).rows;
-}
-async function materials(ctx, includeInactive = false) {
-  const rows = (await ctx.db.client.query('SELECT * FROM "contestMaterials" WHERE "eventKey"=$1 ORDER BY number', [scope(ctx)])).rows;
-  if (includeInactive) return rows;
-  const eligible = new Set(ctx.db.data.contestWorks.filter(w => w.eventKey === scope(ctx) && reviewedWork(ctx.db, w)).map(w => w.id));
-  return rows.filter(m => eligible.has(m.id));
 }
 async function total(ctx) {
   return (await materials(ctx)).length;

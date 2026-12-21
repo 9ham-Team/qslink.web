@@ -6,6 +6,21 @@ let wrapper: VueWrapper;
 afterEach(() => { wrapper?.unmount(); vi.unstubAllGlobals(); });
 function click(label: string) { const button = wrapper.findAll('button').find(button => button.text() === label); expect(button).toBeTruthy(); return button!.trigger('click'); }
 function primary() { return document.querySelector('.modal-overlay:last-child .modal-actions .btn-primary') as HTMLButtonElement; }
+it('shows only the existing entry and status after closing, including on a direct link', async () => {
+  const { services, setUser } = contestFixtureVue3();
+  services.registrationOpen = () => false;
+  vi.mocked(services.get).mockResolvedValue({ entry: entryVue3() });
+  wrapper = mount(ContestRegistrationVue3, { props: { services } }); await flushPromises();
+  expect(services.get).toHaveBeenCalledTimes(1);
+  expect(wrapper.text()).toContain('报名已截止');
+  expect(wrapper.text()).toContain('作品编号：001');
+  expect(wrapper.text()).not.toContain('修改报名信息');
+  expect(wrapper.find('form').exists()).toBe(false);
+  setUser(null); await flushPromises();
+  expect(wrapper.text()).not.toContain('作品编号：001');
+  expect(wrapper.text()).not.toContain('登录后报名');
+  expect(services.put).not.toHaveBeenCalled();
+});
 it('keeps selection in two-step Vue dialogs, saves descriptions locally, then submits explicit works — vue3', async () => {
   const { services } = contestFixtureVue3();
   vi.mocked(services.get).mockImplementation(async url => url.endsWith('/entry') ? { entry: null } as any : { items: [1, 2, 3].map(n => workVue3('w' + n, n).card) });
