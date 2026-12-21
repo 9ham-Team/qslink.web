@@ -94,6 +94,8 @@ it('requires explicit card approval, escapes auto-entry description, and never s
   const {platform,raw}=mock();const wrapper=render(AdminCardDialog,platform,{card,action:'approve'});
   expect(raw.api.put).not.toHaveBeenCalled();expect(document.querySelector('img[src=x]')).toBeNull();
   expect(document.body.textContent).toContain(card.contestDescription);
+  expect(document.body.textContent).toContain('通过广场审核不会新增参赛作品');
+  expect(document.body.textContent).not.toContain('通过并参赛');
   document.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));await flushPromises();
   expect(raw.api.put.mock.calls[0][1]).toEqual({status:'approved'});
   expect(wrapper.emitted('saved')).toHaveLength(1);

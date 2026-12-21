@@ -19,6 +19,7 @@ import './judging-page.mjs';
 import './judging-image-repair.mjs';
 import './contest-rate-limit.mjs';
 import { testContestJudging, createJudgingFixture } from './contest-judging.mjs';
+import ExcelJS from 'exceljs';
 test('contest judging: frozen materials, permissions, revisions, cutoff and exports', testContestJudging);
 import './review-webhook.mjs';
 import { testExchangeCardChoice } from './exchange-card-choice.mjs';
@@ -371,11 +372,44 @@ test('contest HTTP separates description review from voting and exports newly ap
   const adminRoute = '/api/admin/contests/qsl-design-2026-11/judging';
   const judgeRoute = '/api/contests/qsl-design-2026-11/judging';
   const worksRoute = '/api/contests/qsl-design-2026-11/works';
+  const votesRoute = '/api/admin/contests/qsl-design-2026-11/votes.xlsx';
+  const filtered = votesRoute + '?scope=judging';
+  assert.equal((await request(app.base, filtered)).status, 401);
+  assert.equal((await request(app.base, filtered, { token: f.judgeTokens[0] })).status, 403);
+  assert.equal((await request(app.base, filtered, { token: f.adminToken })).status, 409);
+  for (const query of ['?scope=typo', '?scope=all&scope=judging']) {
+    assert.equal((await request(app.base, votesRoute + query, { token: f.adminToken })).status, 400);
+  }
+  async function voteBook(path) {
+    const res = await request(app.base, path, { token: f.adminToken });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    if (path === filtered) assert.match(res.headers.get('content-disposition'), /-votes-judging\.xlsx/);
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(Buffer.from(await res.arrayBuffer()));
+    return book;
+  }
   const reviewRoute = '/api/admin/contests/qsl-design-2026-11/entries/entry/review';
   await f.db.transaction(unit => { unit.find('contestEntries', e => e.id === 'entry').status = 'pending'; }, { write: true });
   const votingConfig = await request(app.base, '/api/admin/contests/qsl-design-2026-11/voting', { method: 'PUT', token: f.adminToken,
     body: { expectedRevision: 0, startsAt: new Date(Date.now() - 60000).toISOString(), endsAt: new Date(Date.now() + 3600000).toISOString() } });
   assert.equal(votingConfig.status, 200);
+  // Opening voting must not reopen submissions via an old tab or a direct API call.
+  const author = f.extraTokens.author;
+  const entryRoute = '/api/contests/qsl-design-2026-11/entry';
+  const existing = await (await request(app.base, entryRoute, { token: author })).json();
+  const late = { works: [{ cardId: 'card1', description: 'Late change' }], contactEmail: 'author@example.test' };
+  for (const [method, path, token, body] of [
+    ['PUT', entryRoute, f.extraTokens.outsider, late],
+    ['PUT', entryRoute, author, { ...late, expectedRevision: existing.entry.revision }],
+    ['POST', '/api/cards', author, { title: 'Late', frontImage: '/uploads/original.png', contestOptIn: true, contestDescription: 'Late' }],
+    ['PUT', '/api/cards/card1', author, { contestOptIn: true, contestDescription: 'Late' }],
+  ]) {
+    const response = await request(app.base, path, { method, token, body });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error.code, 'REGISTRATION_CLOSED');
+  }
+  assert.deepEqual(await (await request(app.base, entryRoute, { token: author })).json(), existing);
   const pending = await (await request(app.base, worksRoute)).json();
   assert.equal(pending.items.length, 2);
   assert.ok(pending.items.every(w => w.description === '' && w.card.frontImage));
@@ -406,6 +440,9 @@ test('contest HTTP separates description review from voting and exports newly ap
     unit.insert('cards', { ...unit.find('cards', c => c.id === 'card2'), id: 'http-card3', shareToken: 'http-share3', shortToken: 'HTPNew' });
     unit.insert('contestWorks', { ...unit.find('contestWorks', w => w.id === 'work2'), id: 'http-work3', cardId: 'http-card3', number: 3 });
   }, { write: true });
+  const beforeSync = await voteBook(votesRoute);
+  assert.equal(beforeSync.getWorksheet('作品汇总').getCell('L4').value, '尚无评审材料');
+  assert.equal((await voteBook(filtered)).getWorksheet('作品汇总').rowCount, 3, 'vote export does not freeze work 3');
   const zip = await request(app.base, adminRoute + '/materials.zip?from=3&to=3', { token: f.adminToken });
   assert.equal(zip.status, 200);
   assert.equal(zip.headers.get('content-type'), 'application/zip');
@@ -421,6 +458,35 @@ test('contest HTTP separates description review from voting and exports newly ap
   assert.equal(image.headers.get('content-type'), 'image/webp');
   assert.equal(image.headers.get('cache-control'), 'no-store');
   assert.equal((await request(app.base, adminRoute + '/materials.zip?from=3&to=3')).status, 401);
+  // The middle work stays public and retains its votes, but no longer qualifies for judging.
+  const vote2 = await request(app.base, worksRoute + '/work2/vote', { method: 'POST', token: f.judgeTokens[2],
+    body: { fingerprint: 'filtered-export-voter' } });
+  assert.equal(vote2.status, 200);
+  await f.db.transaction(unit => {
+    const entry = unit.find('contestEntries', e => e.id === 'entry');
+    unit.insert('contestEntries', { ...entry, id: 'pending-entry', userId: 'outsider', status: 'pending', reviewedBy: null, reviewedAt: null });
+    unit.find('contestWorks', w => w.id === 'work2').entryId = 'pending-entry';
+    unit.find('cards', c => c.id === 'card2').ownerId = 'outsider';
+    unit.find('cards', c => c.id === 'http-card3').title = 'Changed since freezing';
+  }, { write: true });
+  const all = await voteBook(votesRoute);
+  const summary = all.getWorksheet('作品汇总');
+  assert.equal(summary.getCell('K2').value, '是');
+  assert.equal(summary.getCell('K3').value, '否');
+  assert.equal(summary.getCell('L3').value, '报名待审核');
+  assert.equal(summary.getCell('E4').value, 'Changed since freezing');
+  assert.equal(all.getWorksheet('逐票明细').rowCount, 4);
+  const aligned = await voteBook(filtered);
+  const actual = aligned.getWorksheet('作品汇总').getRows(2, 2);
+  const current = await (await request(app.base, judgeRoute, { token: f.judgeTokens[0] })).json();
+  assert.equal(aligned.getWorksheet('作品汇总').rowCount, 3);
+  assert.deepEqual(actual.map(r => [r.getCell(1).value, r.getCell(2).value, r.getCell(5).value]),
+    current.items.map(w => [w.id, w.number, w.title]));
+  assert.deepEqual(actual.map(r => r.getCell(10).value), [2, 0]);
+  const details = aligned.getWorksheet('逐票明细');
+  assert.equal(details.rowCount, 3);
+  assert.ok(details.getRows(2, 2).every(r => r.getCell(2).value === 'work1'));
+  assert.equal(actual[0].getCell(5).type, ExcelJS.ValueType.String);
   await app.stop();
 });
 
@@ -830,7 +896,7 @@ test('production config fails closed for missing paths/origin/demo flag and inse
 test('default development startup has no implicit demo accounts', async t => {
   const dir = await temp(t);
   const app = await start(t, dir, { NODE_ENV: 'development', QSL_PUBLIC_ORIGIN: '' });
-  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null });
+  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null, contestRegistrationOpen: false });
   const db = await databases.get(dir).db.transaction(unit => unit.data);
   assert.equal(db.users.length, 0);
   assert.equal(db.cards.length, 0);
@@ -863,7 +929,7 @@ test('offline initialization is idempotent, never stores plaintext, and producti
   assert.equal(JSON.stringify(await databases.get(dir).db.transaction(unit => unit.data)), original);
 
   const app = await start(t, dir);
-  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null });
+  assert.deepEqual(await (await fetch(app.base + '/api/config')).json(), { demo: false, demoAccounts: [], build: null, contestRegistrationOpen: false });
   assert.equal((await (await fetch(app.base + '/api/cards')).json()).total, 0);
   for (const identifier of ['admin', 'bg7mom']) {
     assert.equal((await request(app.base, '/api/auth/login', { method: 'POST', body: { identifier, password: 'Admin@123456' } })).status, 401);

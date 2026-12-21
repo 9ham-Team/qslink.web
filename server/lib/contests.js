@@ -2,6 +2,7 @@
 
 const { notFound, badRequest } = require('./errors');
 const { createId } = require('./db');
+const registration = require('./contest-registration');
 
 const CONTEST = { key: 'qsl-design-2026-11', title: '第一届QSLink杯QSL卡片设计大赛' };
 const AUTO_ENTRY_LIMIT = 2;
@@ -57,6 +58,12 @@ function nextWorkNumber(db, eventKey) {
  */
 function syncAutoEntry(db, card, reviewerId, now = new Date().toISOString()) {
   if (card.status !== 'approved' || card.contestOptIn !== true) return null;
+  // Gallery moderation can finish after registration closes. Do not create,
+  // reactivate or rewrite a contest work when approving an old opt-in.
+  if (!registration.isOpen()) {
+    const active = db.find('contestWorks', work => work.eventKey === CONTEST.key && work.cardId === card.id && work.active);
+    return active ? null : { status: 'skipped', reason: 'closed' };
+  }
   const description = typeof card.contestDescription === 'string' ? card.contestDescription.trim() : '';
   if (!description || Array.from(description).length > 2000) return { status: 'skipped', reason: 'description' };
   const user = db.find('users', (item) => item.id === card.ownerId);

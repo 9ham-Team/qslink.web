@@ -293,5 +293,11 @@ test('real contest description review, five-judge configuration, start and prote
   const votesPromise=page.waitForEvent('download');
   await page.getByRole('button',{name:'下载当前投票 XLSX',exact:true}).click();
   const votes=await votesPromise;expect(votes.suggestedFilename()).toMatch(/votes\.xlsx$/);expect(await votes.failure()).toBeNull();
+  const filteredPromise=page.waitForEvent('download');
+  await page.getByRole('button',{name:'仅导出有效评审作品 XLSX',exact:true}).click();
+  const filtered=await filteredPromise;
+  expect(filtered.url()).toMatch(/^blob:/);
+  expect(filtered.suggestedFilename()).toMatch(/votes-judging\.xlsx$/);
+  expect(await filtered.failure()).toBeNull();
   await noOverflow(page);expect(errors).toEqual([]);
 });

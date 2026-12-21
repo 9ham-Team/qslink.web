@@ -5,6 +5,7 @@ const auth = require('./auth');
 const { badRequest, conflict, forbidden, notFound } = require('./errors');
 const { createId } = require('./db');
 const { requireContest } = require('./contests');
+const { hiddenReason, visibleWork, reviewedWork, materials } = require('./contest-materials');
 const { cardPublic } = require('./serialize');
 const { isObj } = require('./validate');
 
@@ -17,18 +18,6 @@ async function secret(db) {
 
 function digest(key, purpose, eventKey, value) {
   return crypto.createHmac('sha256', key).update(JSON.stringify([purpose, eventKey, value])).digest('hex');
-}
-
-function visibleWork(db, work) {
-  if (!work || !work.active) return false;
-  const entry = db.find('contestEntries', (item) => item.id === work.entryId);
-  const card = db.find('cards', (item) => item.id === work.cardId);
-  const user = entry && db.find('users', (item) => item.id === entry.userId);
-  return !!(entry && card && card.status === 'approved' && user && user.status === 'active' && card.ownerId === user.id);
-}
-
-function reviewedWork(db, work) {
-  return visibleWork(db, work) && db.find('contestEntries', item => item.id === work.entryId).status === 'approved';
 }
 
 function targetWork(ctx) {
@@ -139,21 +128,43 @@ async function cleanup(db) {
 async function exportVotes(ctx) {
   auth.requireAdmin(ctx);
   requireContest(ctx.params.eventKey);
+  const scopes = ctx.query.getAll('scope');
+  if (scopes.length > 1 || (scopes.length && !['all', 'judging'].includes(scopes[0]))) {
+    throw badRequest({ scope: '请选择全部作品或有效评审作品' });
+  }
+  const judgingOnly = scopes[0] === 'judging';
+  const active = new Map((await materials(ctx)).map(m => [m.id, m]));
+  if (judgingOnly && !active.size) throw conflict('NO_JUDGING_MATERIALS', '暂无有效评审作品，请先检查评审材料。');
   const ExcelJS = require('exceljs');
   const workbook = new ExcelJS.Workbook();
   const summary = workbook.addWorksheet('作品汇总');
-  summary.addRow(['作品ID', '作品编号', '作品状态', '报名状态', '卡片标题', '参赛账号ID', '参赛账号', '呼号', '提交时间（UTC）', '票数']);
+  summary.addRow(['作品ID', '作品编号', '作品状态', '报名状态', judgingOnly ? '评审标题' : '卡片标题',
+    '参赛账号ID', '参赛账号', '呼号', '提交时间（UTC）', '票数', '是否参与评审', '未参与评审原因']);
   const counts = await voteCounts(ctx.db, ctx.params.eventKey);
-  for (const work of ctx.db.data.contestWorks.filter((item) => item.eventKey === ctx.params.eventKey).sort((a, b) => a.number - b.number)) {
+  const works = ctx.db.data.contestWorks.filter(w => w.eventKey === ctx.params.eventKey);
+  const byId = new Map(works.map(work => [work.id, work]));
+  const selected = judgingOnly ? Array.from(active.keys(), id => byId.get(id)) : works.sort((a, b) => a.number - b.number);
+  for (const work of selected) {
+    const material = active.get(work.id);
     const entry = ctx.db.find('contestEntries', (item) => item.id === work.entryId);
     const card = ctx.db.find('cards', (item) => item.id === work.cardId);
     const user = entry && ctx.db.find('users', (item) => item.id === entry.userId);
-    summary.addRow([work.id, work.number, visibleWork(ctx.db, work) ? '公开' : '隐藏', entry ? entry.status : '', card ? card.title : '', user ? user.id : '', user ? user.username : '', card ? card.callSign : '', work.submittedAt, counts.get(work.id) || 0]);
+    const hidden = hiddenReason(ctx.db, work);
+    const reason = hidden || (entry.status === 'pending' ? '报名待审核' : entry.status === 'rejected' ? '报名未通过审核' : '尚无评审材料');
+    summary.addRow([work.id, judgingOnly ? material.number : work.number, hidden ? '隐藏' : '公开', entry?.status || '',
+      judgingOnly ? material.title : card?.title || '', user?.id || '', user?.username || '', card?.callSign || '',
+      work.submittedAt, counts.get(work.id) || 0, material ? '是' : '否', material ? '' : reason]);
   }
+  summary.autoFilter = 'A1:L1';
   const sheet = workbook.addWorksheet('逐票明细');
   sheet.addRow(['票ID', '作品ID', '作品编号', '投票账号ID', '投票账号', '呼号', '账号状态', '用户假名键', '投票日期（北京时间）', '投票时间（UTC）', '指纹摘要（HMAC-SHA256）']);
   const { rows } = await ctx.db.client.query('SELECT v.id,v."workId",w.number,v."userId",u.username,u."callSign",u.status,v."voterKey",v."voteDate"::text,v."createdAt",CASE WHEN v."fingerprintExpiresAt">now() THEN v."fingerprintHash" ELSE NULL END AS "fingerprintHash" FROM "contestVotes" v JOIN "contestWorks" w ON w.id=v."workId" LEFT JOIN users u ON u.id=v."userId" WHERE v."eventKey"=$1 ORDER BY v."createdAt",v.id', [ctx.params.eventKey]);
-  for (const row of rows) sheet.addRow([row.id, row.workId, row.number, row.userId || '', row.username || '', row.callSign || '', row.status || '已注销', row.voterKey, row.voteDate, row.createdAt.toISOString(), row.fingerprintHash || '']);
+  for (const row of rows) {
+    const material = active.get(row.workId);
+    if (judgingOnly && !material) continue;
+    sheet.addRow([row.id, row.workId, judgingOnly ? material.number : row.number, row.userId || '', row.username || '',
+      row.callSign || '', row.status || '已注销', row.voterKey, row.voteDate, row.createdAt.toISOString(), row.fingerprintHash || '']);
+  }
   for (const page of [summary, sheet]) {
     page.views = [{ state: 'frozen', ySplit: 1 }];
     page.getRow(1).font = { bold: true };
@@ -161,7 +172,7 @@ async function exportVotes(ctx) {
   }
   return { body: Buffer.from(await workbook.xlsx.writeBuffer()), headers: {
     'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'Content-Disposition': `attachment; filename="${ctx.params.eventKey}-votes.xlsx"`,
+    'Content-Disposition': `attachment; filename="${ctx.params.eventKey}-votes${judgingOnly ? '-judging' : ''}.xlsx"`,
   }, afterCommit: audit(ctx, 'votes.export') };
 }
 

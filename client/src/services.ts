@@ -192,6 +192,7 @@ export function createAccountServicesVue3(platform: ApplicationContext): Account
 export function createCardManageServicesVue3(platform: ApplicationContext): CardManageServicesVue3 {
   return {
     ...createServicesVue3(platform),
+    registrationOpen: () => platform.store.config?.contestRegistrationOpen === true,
     token: () => (typeof platform.api.token === 'function' ? platform.api.token() : null),
     i18nError: source => (platform.i18n && typeof platform.i18n.error === 'function' ? platform.i18n.error(source) : platform.t(source)),
     resetEdits: () => { platform.i18n?.resetEdits?.(); },

@@ -41,7 +41,7 @@
 
 ### 公开构建信息
 
-`GET /api/config` 无需登录，返回 `{ demo, demoAccounts, build }`。`build` 为 `null` 或 `{ "revision": "完整40位小写十六进制SHA", "created": "2026-10-27T18:35:00Z" }`。时间必须是有效 UTC 秒精度 ISO 时间。服务端启动时只读取源码根目录（镜像中 `/app`）的 `build-info.json`，只公开上述两个字段；文件缺失、格式或日期无效均返回 `null`。不从请求、运行时环境变量、启动时间或文件 mtime 推断版本。本地源码运行默认 `build: null`。
+`GET /api/config` 无需登录，返回 `{ demo, demoAccounts, build, contestRegistrationOpen }`。`build` 为 `null` 或 `{ "revision": "完整40位小写十六进制SHA", "created": "2026-10-27T18:35:00Z" }`。时间必须是有效 UTC 秒精度 ISO 时间。服务端启动时只读取源码根目录（镜像中 `/app`）的 `build-info.json`，只公开上述两个字段；文件缺失、格式或日期无效均返回 `null`。不从请求、运行时环境变量、启动时间或文件 mtime 推断版本。本地源码运行默认 `build: null`。
 
 Dockerfile 使用构建参数 `QSL_BUILD_REVISION` / `QSL_BUILD_CREATED` 同时写入该文件及 OCI `org.opencontainers.image.revision` / `org.opencontainers.image.created`，两者必须一致；未传参数的镜像为开发版。页脚显示前七位 SHA 与香港时间，完整 SHA 保留在 API 中。
 
@@ -158,7 +158,7 @@ Dockerfile 使用构建参数 `QSL_BUILD_REVISION` / `QSL_BUILD_CREATED` 同时�
 
 ### GET /api/config
 
-公开运行配置，响应不缓存。默认及生产返回 `{ "demo": false, "demoAccounts": [] }`。仅开发/测试显式启用 `QSL_SEED_DEMO=true` 时返回演示账号供登录页填入；前端不内置演示密码。生产模式禁止此开关。前端仅在 `demo: true` 时接受 `devToken` URL 参数，其余情况下忽略并清除该参数。
+公开运行配置，响应不缓存。`contestRegistrationOpen` 为服务端按本届报名截止时间计算的布尔值。默认及生产的 `demo` 为 `false`、`demoAccounts` 为空数组。仅开发/测试显式启用 `QSL_SEED_DEMO=true` 时返回演示账号供登录页填入；前端不内置演示密码。生产模式禁止此开关。前端仅在 `demo: true` 时接受 `devToken` URL 参数，其余情况下忽略并清除该参数。
 
 生产对登录、注册实施 15 分钟固定窗口限流：同一 IP 两接口合计最多 100 次，注册另限同一 IP 10 次，登录另限同一规范化 identifier 15 次；超限返回 `429 RATE_LIMITED` 与 `Retry-After`。此限制不代替验证码端点的独立限流（见 §2）。生产携带非本站 Origin 的写请求返回 `403 ORIGIN_DENIED`。PostgreSQL 暂时不可用时返回 `503 STORAGE_UNAVAILABLE`，连接恢复后请求可重试。生产分享 URL 使用配置的 HTTPS 公开地址。
 
@@ -250,9 +250,9 @@ body: `{ currentPassword, newPassword }` → `{ ok: true }`；错误 400 `VALIDA
 另须提交 `acceptTerms: true`、`termsVersion: "2026-10-25"`、`acceptContentLicense: true`，确认本次卡片内容授权。服务器保存版本、时间及确认账号；缺失或不匹配返回 `400 VALIDATION`（`legalConsent`），且不写入图片。
 body: `{ title, callSign?, band?, mode?, notes?, stock?, ratio: {w,h}, frontImage, backImage?, contestOptIn?, contestDescription? }`
 - `stock` 为公开的剩余库存：0–2147483647 的 JSON 整数或 null，省略创建时默认 null（未设置，不限制换卡）。字符串、负数、小数等返回 400 `VALIDATION`，错误字段为 `stock`。`CardPublic` / `CardDetail` 均返回此字段。库存 0 的卡片仍公开展示、可点赞和分享，但详情 `canApply: false`。
-- `contestOptIn` 为可省略的布尔值，默认 `false`。为 `true` 时 `contestDescription` 必填，去除首尾空白后为 1–2000 个 Unicode 字符且禁止 NUL；为 `false` 时忽略说明并清空。说明与卡片一起进入人工审核，服务端按账号校验参赛作品上限：自动参赛与手动报名共用每届 2 件上限，已在报名中的本卡片可继续更新，超出返回 400（字段 `contestOptIn`）。
+- `contestOptIn` 为可省略的布尔值，默认 `false`。报名截止后创建或编辑卡片（含管理员编辑）提交 `contestOptIn: true` 返回 `409 REGISTRATION_CLOSED`，普通上传及省略参赛字段的编辑不受此限制。报名开放期间为 `true` 时 `contestDescription` 必填，去除首尾空白后为 1–2000 个 Unicode 字符且禁止 NUL；为 `false` 时忽略说明并清空。说明与卡片一起进入人工审核，服务端按账号校验参赛作品上限：自动参赛与手动报名共用每届 2 件上限，已在报名中的本卡片可继续更新，超出返回 400（字段 `contestOptIn`）。
 - 只有 owner 或 admin 的 `CardDetail`、管理员卡片列表/待审核列表和编辑响应包含 `contestOptIn`、`contestDescription`；公开列表、分享页和作品公开接口不返回说明原文。owner/admin 的 `CardDetail` 另含 `contestWork: { id, number, entryStatus } | null`。
-- 卡片由管理员审核通过时，若 `contestOptIn: true`，服务端在同一事务内创建或更新赛事作品；仅当报名中的全部当前作品都来自自动参赛且对应卡片均为 approved 时，整份报名自动通过（说明公开展示）。任一作品来自手动报名或仍不可用时，报名保持原审核状态，需在比赛报名审核中单独处理。卡片内容、自动参赛选项或说明修改会重置赛事审核；owner 明确取消自动参赛时，同时停用该卡片的参赛作品。
+- 报名开放期间，卡片由管理员审核通过时，若 `contestOptIn: true`，服务端在同一事务内创建或更新赛事作品；仅当报名中的全部当前作品都来自自动参赛且对应卡片均为 approved 时，整份报名自动通过（说明公开展示）。任一作品来自手动报名或仍不可用时，报名保持原审核状态，需在比赛报名审核中单独处理。卡片内容、自动参赛选项或说明修改会重置赛事审核；owner 明确取消自动参赛时，同时停用该卡片的参赛作品。
 - `callSign` 选填，去除首尾空白、≤20 个字符；服务端不强制格式或大写。
 - `band` / `mode` 为兼容字段，v3 起可省略或传空字符串；仍接受、保存并返回 ≤20 个字符的值，但前端不再填写或展示为筛选项。
 - 正面图片必需；背面可省略或为空，返回空字符串，由前端显示占位背面。
@@ -263,7 +263,7 @@ body: `{ title, callSign?, band?, mode?, notes?, stock?, ratio: {w,h}, frontImag
 ### PUT /api/cards/:id  🔒
 
 所有者编辑时须再次提交上述三个确认字段，服务器更新该卡片的授权记录。管理员编辑他人的卡片不替代所有者授权，不修改已有确认记录。旧账号和卡片无确认记录时保持 NULL，不推定已经授权；授权记录不包含在公开 API 响应中。
-owner 或 admin。body 同上（字段可选）。普通 owner 修改后 `status` 重置为 `pending`（admin 修改不重置，除非显式传 status）。owner 将 `contestOptIn` 从 `true` 改为 `false` 时撤回该卡片的自动参赛作品；未提交该字段时保留原值。管理员将卡片设为 `approved` 时按自动参赛规则同步赛事作品，响应额外返回 `contestAutoEntry: { status: "entered", entryStatus, workId, number }` 或 `{ status: "skipped", reason: "limit" | "description" | "user" }`。
+owner 或 admin。body 同上（字段可选）。普通 owner 修改后 `status` 重置为 `pending`（admin 修改不重置，除非显式传 status）。owner 将 `contestOptIn` 从 `true` 改为 `false` 时撤回该卡片的自动参赛作品；未提交该字段时保留原值。管理员将卡片设为 `approved` 时按自动参赛规则同步赛事作品，响应额外返回 `contestAutoEntry: { status: "entered", entryStatus, workId, number }` 或 `{ status: "skipped", reason: "limit" | "description" | "user" | "closed" }`。截止后，已有勾选不会在审核时新增、恢复或改写作品；未参赛卡片返回 `skipped/closed`，原有有效参赛卡片不重复处理。
 
 普通用户每次成功编辑后重新发送待审核提醒（即使原状态已是 pending）；管理员仅在非 pending → pending 时发送。与创建卡片使用同一 Webhook 配置及失败语义；审核通过、拒绝、删除、请求失败或事务回滚不发送待审核提醒。`PUT /api/admin/cards/:id` 同样遵守管理员触发规则。
 
@@ -348,7 +348,7 @@ query：`status`（all/pending/approved/rejected）、`q`、`page`、`limit`。�
 body 可选：`{ title, callSign, band, mode, notes, ratio, frontImage, backImage, status, rejectReason, contestOptIn, contestDescription }`（band/mode 兼容字段，可省略）
 - `status` 可为 approved/rejected/pending；设为 approved 时清空 rejectReason。
 - 非 approved → approved 时提交后向卡片主人发送通过邮件，触发及失败语义同 `PUT /api/cards/:id`。
-- 卡片含自动参赛选项时，管理员列表/详情返回 `contestOptIn`、`contestDescription`，便于与卡片一起审核；设为 approved 时在同一事务内创建或更新赛事作品，成功后返回 `contestAutoEntry`（结构同上）。作品已达 2 件、联系方式/说明无效或账号不可用时卡片仍可通过，自动参赛标记为 skipped，管理端应提示。
+- 卡片含自动参赛选项时，管理员列表/详情返回 `contestOptIn`、`contestDescription`，便于与卡片一起审核；报名开放期间设为 approved 时在同一事务内创建或更新赛事作品，成功后返回 `contestAutoEntry`（结构同上）。作品已达 2 件、联系方式/说明无效或账号不可用时卡片仍可通过，自动参赛标记为 skipped，管理端应提示。截止后按上述 `closed` 规则处理。
 → `{ card, contestAutoEntry? }`
 ### DELETE /api/admin/cards/:id → `{ ok: true }`
 ### GET /api/admin/exchanges
@@ -435,6 +435,8 @@ query：`status`、`page`、`limit`。→ 分页列表（ExchangeItem，含双�
 
 ### PUT /api/contests/:eventKey/entry 🔒
 
+本届报名开放至北京时间 2026-12-20 当日结束。自 2026-12-21 00:00（UTC+08:00）起，登录用户新增、修改或重新提交报名均返回 `409 REGISTRATION_CLOSED`。仍可读取本人报名，管理员仍可审核已提交的作品。投票和评审时段独立配置，重新开放投票不恢复报名。下述提交规则仅适用于报名开放期。
+
 body：`{ works: [{ cardId, description }], contactEmail, expectedRevision? }`，`works` 必须包含 1–2 张不重复的卡片，每张作品的 `description` 必填，去除首尾空白后为 1–2000 个 Unicode 字符，禁止 NUL。不再接收报名总说明或以 `cardIds` 选择作品。首次可省略 `expectedRevision`，更新已有报名必须携带当前版本。服务端逐张检查所选卡片属于当前用户且已通过广场审核，客户端不能指定报名用户、审核状态或审核人。
 
 - 每账号本届仅保留一份报名，数据库唯一约束保护并发请求；待审核、驳回、通过后修改均更新原记录。历史超额作品不自动删除，读取仍完整返回；再次提交须由用户明确调整至最多 2 件，不能由客户端静默截断。
@@ -479,6 +481,10 @@ body：`{ status: "approved" | "rejected", reviewReason?, expectedRevision }`。
 仅管理员，body：`{ startsAt, endsAt, expectedRevision }`。起止时间须为含时区的 ISO 时间，结束须晚于开始；后台以北京时间输入展示，提交前转换为带明确时区的时间，不把浏览器当地时间直接当北京时间。`expectedRevision` 必须为最近读取的配置版本（首次配置为 `0`）；版本过期返回 `409 REVISION_CONFLICT`，非法字段返回 `400`。成功返回 `{ voting }`（含最新 `revision`），不得以旧页面静默覆盖其他管理员更新。未登录为 `401`，非管理员为 `403`；公开读取或投票接口不能修改投票时段。
 
 ### GET /api/admin/contests/:eventKey/votes.xlsx 🔒👑
+
+可选参数 `scope=all|judging`。默认 `all` 保留全量历史，文件名为 `<eventKey>-votes.xlsx`。“作品汇总”保留原有前十列，追加“是否参与评审”和“未参与评审原因”，可按列筛选。“是”表示已生成评审材料且当前仍满足评审资格，与评委是否已打分无关。隐藏、撤回、报名待审、审核未通过或尚无评审材料的作品会显示对应原因。
+
+`scope=judging` 下载 `<eventKey>-votes-judging.xlsx`，仅包含导出时评委工作台“全部作品”中的有效材料，按固定编号升序保留跳号，使用冻结编号和评审标题（第 5 列），包括零票作品。“逐票明细”仅列同一批作品的投票。按作品 ID 与人工评分表匹配，不按行号或标题匹配。两种导出均不触发材料同步，不读取评委分数、评语或修改完成标记。非法或重复的 `scope` 返回 400；仅评审模式下没有有效材料返回 `409 NO_JUDGING_MATERIALS`，不回退为全量。
 
 仅管理员，返回真实 XLSX 工作簿二进制，不以 CSV/HTML 改后缀冒充；`Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`，`Content-Disposition` 为附件。包含两个工作表：**作品汇总**（作品 ID、固定编号、当前公开/隐藏及报名状态、作者公开资料、提交时间、累计票数）及 **逐票明细**（票 ID、作品 ID/编号、投票账号资料或注销脱敏标记、投票日期与时间，以及仍在保留期内的诊断摘要）。北京时间投票日期与 UTC 时间分别标明时区，保留期已到的摘要不得导出；不导出原始诊断材料。隐藏或删除作品的历史票据仍供计票核对，注销不清空累计票数，相关账号资料须脱敏。未登录为 `401`，非管理员为 `403`，不能仅靠隐藏导出按钮保护。管理操作应记录操作者、赛事及时间的审计信息，不记录原始诊断材料。
 

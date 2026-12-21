@@ -11,7 +11,7 @@ export interface MaterialVue3 { id: string; number: number; title: string; descr
 export interface JudgingVue3 { revision: number; deadline: string | null; frozenAt: string | null; materialVersion: string | number | null; totalWorks: number; submittedAt: string | null; isOpen: boolean }
 export interface NewsVue3 { id: string; title: string; body: string; publishedAt: string }
 export interface PageVue3<T> { items: T[]; total: number; page: number; pages: number }
-export interface ContestErrorVue3 { status?: number; message?: string; fields?: Record<string, string> }
+export interface ContestErrorVue3 { status?: number; code?: string; message?: string; fields?: Record<string, string> }
 export interface ViewerVue3 { destroy(): void; setImages(front: string, back?: string): void; setRatio(ratio: { w: number; h: number }): void }
 export interface ContestServicesVue3 extends Pick<ServicesVue3, 't' | 'user' | 'onAuth' | 'navigate' | 'toast' | 'setQuery' | 'formatDate' | 'image' | 'placeholder'> {
   get<T>(path: string, signal: AbortSignal): Promise<T>;
@@ -22,6 +22,7 @@ export interface ContestServicesVue3 extends Pick<ServicesVue3, 't' | 'user' | '
   copyText(url:string,message:string):Promise<unknown>;
   privateImage(path: string, signal: AbortSignal): Promise<Blob>;
   currentUser(): { uid?: string; email?: string } | null;
+  registrationOpen(): boolean;
   resetEdits(): void;
   scrollHash(): void;
 }

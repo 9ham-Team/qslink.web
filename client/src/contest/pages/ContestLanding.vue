@@ -17,9 +17,9 @@ const alignHash = useContestAnchorVue3(() => props.services.scrollHash());
 <span>{{ t("第一届") }} <span class="f-contest-brand">QSLink</span> {{ t("杯") }}</span>
 <span>{{ t("QSL 卡片设计大赛") }}</span>
 </h1>
-<p class="f-contest-alt-subtitle">{{ t("上传你的 QSL 卡片，参与评选，赢取十强好礼。") }}</p>
+<p class="f-contest-alt-subtitle">{{ t(services.registrationOpen() ? "上传你的 QSL 卡片，参与评选，赢取十强好礼。" : "欣赏参赛作品，关注赛事动态与颁奖安排。") }}</p>
 <div class="f-contest-alt-actions">
-<a class="btn btn-primary" href="/events/qsl-design-2026-11/registration" data-link="">{{ t("比赛报名") }}<svg class="icon " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<a class="btn btn-primary" :href="services.registrationOpen() ? '/events/qsl-design-2026-11/registration' : '/events/qsl-design-2026-11/works'" data-link="">{{ t(services.registrationOpen() ? "比赛报名" : "参赛作品") }}<svg class="icon " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 <path d="M5 12h14">
 </path>
 <path d="M13 6l6 6-6 6">
@@ -32,7 +32,7 @@ const alignHash = useContestAnchorVue3(() => props.services.scrollHash());
 </path>
 </svg>{{ t("参赛须知") }}</a>
 </div>
-<p class="f-contest-alt-status">{{ t("报名通道开放中 · 2026.12.20 截止") }}</p>
+<p class="f-contest-alt-status">{{ t(services.registrationOpen() ? "报名通道开放中 · 2026.12.20 截止" : "本届比赛报名已截止") }}</p>
 <dl class="f-contest-alt-stats">
 <div>
 <dt>10<small>{{ t("名") }}</small>
@@ -164,7 +164,7 @@ const alignHash = useContestAnchorVue3(() => props.services.scrollHash());
 </div>
 <h3>{{ t("参赛规则") }}</h3>
 <ul>
-<li>{{ t("参赛卡片须先上传至卡片广场供大家换卡。上传时可勾选「审核通过后自动参赛」并填写参赛说明，卡片通过广场审核时将连同说明一起审核并自动参赛；也可以先上传，通过广场审核后到比赛报名页选择本人卡片。每个账号保留一份报名，最多 2 件作品，可修改后重新提交。") }}</li>
+<li>{{ t(services.registrationOpen() ? "参赛卡片须先上传至卡片广场供大家换卡。上传时可勾选「审核通过后自动参赛」并填写参赛说明，卡片通过广场审核时将连同说明一起审核并自动参赛；也可以先上传，通过广场审核后到比赛报名页选择本人卡片。每个账号保留一份报名，最多 2 件作品，可修改后重新提交。" : "本届比赛报名已截止，不再接受新增或修改报名。") }}</li>
 <li>{{ t("比赛采用一轮投票制：每个账号全赛期累计最多投 5 票，可投给五个不同作品，无每日限制；对每件作品最多投 1 票，投出后不可撤回，允许投给自己的作品。每个呼号仅可获得其最高名次的一项奖。") }}</li>
 <li>{{ t("禁止多账号刷票、脚本投票及付费买票。同一浏览器跨账号合计最多 5 票，系统限制高频请求；共用浏览器请注意共享额度，遇到误拦请联系管理员。") }}</li>
 <li>{{ t("账号正常可用即可投票，无需拥有广场卡片，也无需报名参赛。投票起止时间以赛事公布的安排为准，请从参赛作品列表进入作品详情投票，列表不提供快捷投票。") }}</li>
@@ -246,9 +246,10 @@ const alignHash = useContestAnchorVue3(() => props.services.scrollHash());
 <header class="f-contest-hero">
 <div class="f-contest-hero-copy">
 <h1>{{ t("第一届QSLink杯QSL卡片设计大赛") }}</h1>
+<p v-if="!services.registrationOpen()" class="f-contest-alt-status">{{ t("本届比赛报名已截止") }}</p>
 <div class="f-contest-actions">
 <a class="btn btn-soft btn-lg" href="/events/qsl-design-2026-11/alternate#rules" data-link="">{{ t("参赛须知") }}</a>
-<a class="btn btn-primary btn-lg" href="/events/qsl-design-2026-11/registration" data-link="">{{ t("比赛报名") }}<svg class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<a class="btn btn-primary btn-lg" :href="services.registrationOpen() ? '/events/qsl-design-2026-11/registration' : '/events/qsl-design-2026-11/works'" data-link="">{{ t(services.registrationOpen() ? "比赛报名" : "参赛作品") }}<svg class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 <path d="M5 12h14">
 </path>
 <path d="M13 6l6 6-6 6">
@@ -362,7 +363,7 @@ const alignHash = useContestAnchorVue3(() => props.services.scrollHash());
 </div>
 <h3>{{ t("参赛规则") }}</h3>
 <ul>
-<li>{{ t("参赛卡片须先上传至卡片广场供大家换卡。上传时可勾选「审核通过后自动参赛」并填写参赛说明，卡片通过广场审核时将连同说明一起审核并自动参赛；也可以先上传，通过广场审核后到比赛报名页选择本人卡片。每个账号保留一份报名，最多 2 件作品，可修改后重新提交。") }}</li>
+<li>{{ t(services.registrationOpen() ? "参赛卡片须先上传至卡片广场供大家换卡。上传时可勾选「审核通过后自动参赛」并填写参赛说明，卡片通过广场审核时将连同说明一起审核并自动参赛；也可以先上传，通过广场审核后到比赛报名页选择本人卡片。每个账号保留一份报名，最多 2 件作品，可修改后重新提交。" : "本届比赛报名已截止，不再接受新增或修改报名。") }}</li>
 <li>{{ t("比赛采用一轮投票制：每个账号全赛期累计最多投 5 票，可投给五个不同作品，无每日限制；对每件作品最多投 1 票，投出后不可撤回，允许投给自己的作品。每个呼号仅可获得其最高名次的一项奖。") }}</li>
 <li>{{ t("禁止多账号刷票、脚本投票及付费买票。同一浏览器跨账号合计最多 5 票，系统限制高频请求；共用浏览器请注意共享额度，遇到误拦请联系管理员。") }}</li>
 <li>{{ t("账号正常可用即可投票，无需拥有广场卡片，也无需报名参赛。投票起止时间以赛事公布的安排为准，请从参赛作品列表进入作品详情投票，列表不提供快捷投票。") }}</li>
