@@ -20,6 +20,7 @@ export interface ContestServicesVue3 extends Pick<ServicesVue3, 't' | 'user' | '
   createViewer(root: HTMLElement, options: Record<string, unknown>): ViewerVue3;
   sharing: import('../sharing').SharingService;
   copyText(url:string,message:string):Promise<unknown>;
+  certificate(format: string, mimeType: string, signal: AbortSignal): Promise<Blob>;
   privateImage(path: string, signal: AbortSignal): Promise<Blob>;
   currentUser(): { uid?: string; email?: string } | null;
   registrationOpen(): boolean;

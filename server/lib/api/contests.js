@@ -5,6 +5,8 @@ const { badRequest, conflict, notFound } = require('../errors');
 const { isObj, str, parsePagination, parseEnum } = require('../validate');
 const { createId, paginate } = require('../db');
 const { requireContest, resetEntry, entryWorks, entryView } = require('../contests');
+const results = require('../contest-results');
+const certificates = require('../contest-certificates');
 const contestVoting = require('../contest-voting');
 const registration = require('../contest-registration');
 
@@ -150,6 +152,12 @@ async function reviewEntry(ctx) {
 
 module.exports = {
   routes: [
+    { method: 'GET', pattern: '/api/contests/:eventKey/results', handler: results.publicResults },
+    { method: 'GET', pattern: '/api/contests/:eventKey/certificate', handler: certificates.download },
+    { method: 'GET', pattern: '/api/admin/contests/:eventKey/certificates', handler: certificates.inventory },
+    { method: 'PUT', pattern: '/api/admin/contests/:eventKey/certificates', handler: certificates.upload },
+    { method: 'GET', pattern: '/api/admin/contests/:eventKey/results', handler: results.manage },
+    { method: 'PUT', pattern: '/api/admin/contests/:eventKey/results', handler: results.manage },
     { method: 'GET', pattern: '/api/contests/:eventKey', handler: async (ctx) => ({ body: { contest: {
       ...requireContest(ctx.params.eventKey),
       approvedRegistrationCount: ctx.db.data.contestEntries.filter((item) => item.eventKey === ctx.params.eventKey && item.status === 'approved').length,

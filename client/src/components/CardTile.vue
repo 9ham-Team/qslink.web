@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContestAward from '../components/ContestAward.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AvatarVue3 from './Avatar.vue';
 import type { CardVue3, ServicesVue3 } from '../contracts';
@@ -94,6 +95,7 @@ async function like(event: MouseEvent) {
     </div>
     <div class="qsl-tile-info">
       <a class="qsl-tile-title" :href="'/card/' + card.id" data-link>{{ card.title || services.t('未命名卡片') }}</a>
+      <ContestAward v-if="card.contestAward" :rank="card.contestAward" :t="services.t" />
       <div class="qsl-tile-meta"><span class="owner-line"><AvatarVue3 :user="card.owner" :size="26" />
         <span class="owner-name">{{ card.owner.displayName || card.owner.username || services.t('未知用户') }}</span>
         <b v-if="card.owner.callSign" class="owner-call">{{ card.owner.callSign }}</b>

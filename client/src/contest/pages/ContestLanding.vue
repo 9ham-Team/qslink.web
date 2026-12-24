@@ -19,7 +19,8 @@ const alignHash = useContestAnchorVue3(() => props.services.scrollHash());
 </h1>
 <p class="f-contest-alt-subtitle">{{ t(services.registrationOpen() ? "上传你的 QSL 卡片，参与评选，赢取十强好礼。" : "欣赏参赛作品，关注赛事动态与颁奖安排。") }}</p>
 <div class="f-contest-alt-actions">
-<a class="btn btn-primary" :href="services.registrationOpen() ? '/events/qsl-design-2026-11/registration' : '/events/qsl-design-2026-11/works'" data-link="">{{ t(services.registrationOpen() ? "比赛报名" : "参赛作品") }}<svg class="icon " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<a class="btn btn-primary" href="/events/qsl-design-2026-11/results" data-link>{{ t("成绩公示") }}</a>
+<a class="btn btn-soft" :href="services.registrationOpen() ? '/events/qsl-design-2026-11/registration' : '/events/qsl-design-2026-11/works'" data-link="">{{ t(services.registrationOpen() ? "比赛报名" : "参赛作品") }}<svg class="icon " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 <path d="M5 12h14">
 </path>
 <path d="M13 6l6 6-6 6">
@@ -248,8 +249,9 @@ const alignHash = useContestAnchorVue3(() => props.services.scrollHash());
 <h1>{{ t("第一届QSLink杯QSL卡片设计大赛") }}</h1>
 <p v-if="!services.registrationOpen()" class="f-contest-alt-status">{{ t("本届比赛报名已截止") }}</p>
 <div class="f-contest-actions">
+<a class="btn btn-primary btn-lg" href="/events/qsl-design-2026-11/results" data-link>{{ t("成绩公示") }}</a>
 <a class="btn btn-soft btn-lg" href="/events/qsl-design-2026-11/alternate#rules" data-link="">{{ t("参赛须知") }}</a>
-<a class="btn btn-primary btn-lg" :href="services.registrationOpen() ? '/events/qsl-design-2026-11/registration' : '/events/qsl-design-2026-11/works'" data-link="">{{ t(services.registrationOpen() ? "比赛报名" : "参赛作品") }}<svg class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<a class="btn btn-soft btn-lg" :href="services.registrationOpen() ? '/events/qsl-design-2026-11/registration' : '/events/qsl-design-2026-11/works'" data-link="">{{ t(services.registrationOpen() ? "比赛报名" : "参赛作品") }}<svg class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 <path d="M5 12h14">
 </path>
 <path d="M13 6l6 6-6 6">

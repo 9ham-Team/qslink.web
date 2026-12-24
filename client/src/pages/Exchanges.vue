@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContestAward from '../components/ContestAward.vue';
 import ReceiptStats from '../components/ReceiptStats.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
@@ -603,6 +604,7 @@ onBeforeUnmount(() => {
               >
                 {{ ex.card?.title || t('未命名卡片') }}
               </a>
+              <ContestAward v-if="ex.card?.contestAward" :rank="ex.card.contestAward" :t="t" />
               <span class="f-ex-card-meta">
                 <span class="f-ex-ratio">{{ `${ex.card?.ratio?.w || 3} : ${ex.card?.ratio?.h || 2}` }}</span>
               </span>
@@ -674,6 +676,7 @@ onBeforeUnmount(() => {
               <span>
                 {{ ex.direction === 'incoming' ? t('希望收到的卡片：') : t('对方希望收到的卡片：') }}
                 <template v-if="ex.preferredCard">
+                  <ContestAward v-if="ex.preferredCard.contestAward" :rank="ex.preferredCard.contestAward" :t="t" />
                   <a
                     v-if="ex.direction !== 'incoming'"
                     class="f-ex-preference-link"

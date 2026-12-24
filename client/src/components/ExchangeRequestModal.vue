@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContestAward from '../components/ContestAward.vue';
 import ReceiptStats from './ReceiptStats.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import AvatarVue3 from './Avatar.vue';
@@ -347,6 +348,7 @@ onBeforeUnmount(() => {
         <div class="f-xreq-card-info">
           <span class="f-xreq-eyebrow"><IconVue3 name="send" :size="13" /> APPLY TO EXCHANGE</span>
           <b class="f-xreq-title">{{ card.title || t('未命名卡片') }}</b>
+          <ContestAward v-if="card.contestAward" :rank="card.contestAward" :t="t" />
           <span class="f-xreq-card-meta">{{ services.ratioLabel(card.ratio || { w: 3, h: 2 }) }}</span>
           <ReceiptStats :stats="ownerUser?.receiptStats" :t="t" />
           <span v-if="ownerUser" class="f-xreq-owner">
