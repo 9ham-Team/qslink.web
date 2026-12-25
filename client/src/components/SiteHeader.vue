@@ -19,6 +19,7 @@ function isContestRoute(path: string): boolean {
     path === CONTEST_PATH ||
     path === CONTEST_PATH + '/alternate' ||
     path === CONTEST_PATH + '/registration' ||
+    path === CONTEST_PATH + '/results' ||
     path === CONTEST_PATH + '/works' ||
     path.startsWith(CONTEST_PATH + '/works/')
   );
@@ -60,6 +61,7 @@ const contestLinks = computed(() => [
   { href: CONTEST_PATH, label: '比赛信息' },
   ...(props.platform.store.config?.contestRegistrationOpen ? [{ href: CONTEST_PATH + '/registration', label: '比赛报名' }] : []),
   { href: CONTEST_PATH + '/works', label: '参赛作品' },
+  { href: CONTEST_PATH + '/results', label: '成绩公示' },
 ]);
 
 let lastContestRoute = props.currentPath;

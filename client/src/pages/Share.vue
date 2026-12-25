@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContestAward from '../components/ContestAward.vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
 import Card3DViewerVue3 from '../components/Card3DViewer.vue';
@@ -259,6 +260,7 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
+            <ContestAward v-if="card.contestAward" :rank="card.contestAward" :t="t" />
             <h1 class="g-share__title">{{ card.title || t('未命名卡片') }}</h1>
 
             <div class="g-share__owner">

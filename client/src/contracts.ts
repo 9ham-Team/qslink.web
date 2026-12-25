@@ -17,6 +17,7 @@ export interface PublicUserVue3 {
 }
 
 export interface CardVue3 {
+  contestAward?: 1 | 2 | 3;
   id: string;
   title: string;
   callSign?: string;
@@ -275,6 +276,7 @@ export interface ContactLogSummaryVue3 {
 }
 
 export interface ExchangeCardBriefVue3 {
+  contestAward?: 1 | 2 | 3;
   id: string;
   title?: string;
   callSign?: string;
@@ -546,7 +548,7 @@ export interface ApplicationContext {
     ready?: Promise<void>;
   };
   api: {
-    get<T>(path: string, options?: { signal?: AbortSignal; cache?: RequestCache; skipAuthClear?: boolean; responseType?: 'blob' }): Promise<T>;
+    get<T>(path: string, options?: { signal?: AbortSignal; cache?: RequestCache; skipAuthClear?: boolean; responseType?: 'blob'; mimeType?: string }): Promise<T>;
     post<T>(path: string, body: unknown, options?: { signal?: AbortSignal; skipAuthClear?: boolean }): Promise<T>;
     put<T>(path: string, body: unknown, options?: { signal?: AbortSignal; skipAuthClear?: boolean }): Promise<T>;
     del?<T>(path: string, options?: { signal?: AbortSignal; skipAuthClear?: boolean }): Promise<T>;

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { fixture } from './helpers/database.mjs';
 import { withLegalConsent } from './helpers/legal.mjs';
+import finalResults from '../server/lib/contest-results.js';
 import contests from '../server/lib/api/contests.js';
 import cards from '../server/lib/api/cards.js';
 import admin from '../server/lib/api/admin.js';
@@ -215,6 +216,39 @@ async function testContestVoting() {
     }
     const ids = works.map(work => work.id);
     assert.equal(ids.length, 6);
+    await f.db.transaction(unit => {
+      const ctx = { db: unit, params: { eventKey }, user: null };
+      unit.contestResults = works.map(({ id, number }, i) => ({
+        id, number, workRank: i + 1, userRank: [1, 1, 10, 10, 11, 11][i], best: i % 2 === 0,
+        ai: 20, judges: 45, votes: 18 - i, total: 83 - i
+      }));
+      const clock = Date.now;
+      try {
+        Date.now = () => Date.parse('2026-12-24T15:59:59.999Z');
+        const card = unit.data.cards.find(c => c.id === 'work1');
+        assert.deepEqual(finalResults.publicResults(ctx).body.items, []);
+        assert.equal(finalResults.award(unit, card), undefined);
+        ctx.user = unit.data.users.find(u => u.id === 'author');
+        assert.throws(() => finalResults.certificate(ctx), e => e.status === 404);
+        Date.now = () => Date.parse('2026-12-24T16:00:00Z');
+        assert.equal(finalResults.award(unit, card), 1);
+        assert.equal(finalResults.award(unit, unit.data.cards.find(c => c.id === 'work2')), undefined);
+        assert.equal(finalResults.certificate(ctx).body.number, works[0].number);
+        ctx.user = unit.data.users.find(u => u.id === 'author2');
+        assert.equal(finalResults.certificate(ctx).body.userRank, 10);
+        ctx.user = unit.data.users.find(u => u.id === 'author3');
+        assert.throws(() => finalResults.certificate(ctx), e => e.status === 404);
+        ctx.user = null;
+        assert.throws(() => finalResults.certificate(ctx), e => e.status === 401);
+        card.status = 'pending';
+        const board = finalResults.publicResults(ctx).body;
+        assert.equal(board.items.length, 5);
+        assert.equal(board.items[0].workRank, 2);
+        assert.ok(!JSON.stringify(board).includes(privateEmail));
+        assert.equal(finalResults.award(unit, card), undefined);
+      } finally { Date.now = clock; }
+    });
+    await rejects(call('PUT', '/api/admin/contests/:eventKey/results', { body: {} }), 403);
     assert.deepEqual(await settings(), { startsAt: null, endsAt: null, isOpen: false, eligible: true,
       votesUsed: 0, votedWorkIds: [], revision: 0 });
     await rejects(vote(ids[0], { viewer: null }), 401);

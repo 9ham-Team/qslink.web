@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContestAward from '../components/ContestAward.vue';
 import ReceiptStats from './ReceiptStats.vue';
 import { onBeforeUnmount, reactive, watch } from 'vue';
 import DialogVue3 from './Dialog.vue';
@@ -285,6 +286,7 @@ onBeforeUnmount(() => {
           <IconVue3 v-else name="cards" :size="40" />
         </span>
         <span class="f-ex-choice__name">{{ card.title || services.t('未命名卡片') }}</span>
+        <span v-if="card.contestAward" style="display:block;padding-right:20px"><ContestAward :rank="card.contestAward" :t="services.t" /></span>
         <span class="f-ex-choice__check" aria-hidden="true"><IconVue3 name="check" :size="16" /></span>
       </label>
     </div>

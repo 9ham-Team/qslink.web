@@ -48,7 +48,7 @@ export function createApi(dependencies) {
   async function request(method, path, body, options) {
     const opts = options || {};
     const requestToken = token;
-    const headers = { Accept: opts.responseType === 'blob' ? 'image/webp' : 'application/json' };
+    const headers = { Accept: opts.responseType === 'blob' ? opts.mimeType || 'image/webp' : 'application/json' };
     if (body !== undefined && body !== null) headers['Content-Type'] = 'application/json';
     if (requestToken) headers.Authorization = 'Bearer ' + requestToken;
 
@@ -67,7 +67,7 @@ export function createApi(dependencies) {
     }
 
     if (res.ok && opts.responseType === 'blob') {
-      if (res.headers.get('Content-Type') !== 'image/webp') throw new ApiError(dependencies.t('公告图片加载失败'));
+      if (res.headers.get('Content-Type') !== headers.Accept) throw new ApiError(dependencies.t(opts.mimeType ? '服务器没有返回下载文件，请稍后重试。' : '公告图片加载失败'));
       return res.blob();
     }
     let data = null;

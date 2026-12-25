@@ -8,6 +8,7 @@
  *   管理员全部可见。
  */
 
+const { award } = require('./contest-results');
 const { receiptStats, receiptView } = require('./exchange-receipts');
 
 function findUser(db, id) {
@@ -149,6 +150,7 @@ function cardPublic(db, card, viewer, options = {}) {
   }
   const result = {
     id: card.id,
+    contestAward: award(db, card),
     title: card.title,
     callSign: card.callSign || '',
     band: card.band,
@@ -217,6 +219,7 @@ function exchangeCardBrief(db, card) {
   if (!card) return null;
   return {
     id: card.id,
+    contestAward: award(db, card),
     title: card.title,
     callSign: card.callSign || '',
     ratio: card.ratio,

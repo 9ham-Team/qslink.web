@@ -1,6 +1,6 @@
 import { createServicesVue3 } from '../services';
 import type { ApplicationContext } from '../contracts';
-import type { ContestRuntime, ContestServicesVue3 } from './contracts';
+import { contestApiVue3, type ContestRuntime, type ContestServicesVue3 } from './contracts';
 export function createContestServicesVue3(platform: ContestRuntime): ContestServicesVue3 {
   return {
     ...createServicesVue3(platform as unknown as ApplicationContext),
@@ -14,6 +14,8 @@ export function createContestServicesVue3(platform: ContestRuntime): ContestServ
     createViewer: (root, options) => platform.card3d.create(root, options),
     sharing: platform.sharing,
     copyText: (url, message) => platform.copyText(url,message),
+    certificate: (format, mimeType, signal) => platform.api.get<Blob>(contestApiVue3 + '/certificate?format=' + encodeURIComponent(format),
+      { signal, cache: 'no-store', responseType: 'blob', mimeType }),
     async privateImage(path, signal) {
       if (!/^\/api\/contests\/qsl-design-2026-11\/judging\/materials\/[A-Za-z0-9_-]+\/(?:front|back)$/.test(path)) throw new Error(platform.t('无效的评审资源地址'));
       const token = platform.api.token();

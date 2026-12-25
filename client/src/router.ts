@@ -312,6 +312,7 @@ export function createRouterRuntimeVue3(
         {
           landing: () => import('./contest/pages/ContestLanding.vue'),
           registration: () => import('./contest/pages/ContestRegistration.vue'),
+          results: () => import('./contest/pages/ContestResults.vue'),
           works: () => import('./contest/pages/ContestWorks.vue'),
           detail: () => import('./contest/pages/ContestWorkDetail.vue'),
           judging: () => import('./contest/pages/ContestJudging.vue'),
@@ -450,6 +451,7 @@ export function createRouterRuntimeVue3(
       contest('/events/qsl-design-2026-11/alternate', 'qsl-design-contest-alternate', '第一届QSLink杯QSL卡片设计大赛', true, 'landing'),
       contest('/events/qsl-design-2026-11/registration', 'qsl-design-registration', '比赛报名', false, 'registration'),
       contest('/events/qsl-design-2026-11/judging', 'qsl-design-judging', '评委工作台', false, 'judging'),
+      contest('/events/qsl-design-2026-11/results', 'qsl-design-results', '成绩公示', false, 'results'),
       contest('/events/qsl-design-2026-11/works', 'qsl-design-works', '参赛作品', false, 'works'),
       contest('/events/qsl-design-2026-11/works/:id', 'qsl-design-work-detail', '参赛作品', false, 'detail'),
       space,
