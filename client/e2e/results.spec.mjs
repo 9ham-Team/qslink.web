@@ -3,6 +3,19 @@ import { readFile } from 'node:fs/promises';
 
 const path = '/events/qsl-design-2026-11/results';
 const api = '/api/contests/qsl-design-2026-11';
+
+async function signIn(page, request) {
+  const { demoAccounts } = await (await request.get('/api/config')).json();
+  const account = demoAccounts[1];
+  const session = await (await request.post('/api/auth/login', {data:{identifier:account.id, password:account.pass}})).json();
+  await page.goto('/');
+  await page.evaluate(session => {
+    window.__appTest.api.setToken(session.token);
+    window.__appTest.setUser(session.user);
+  }, session);
+  return session;
+}
+
 test('results separate entrants and entries, filter and download a printable certificate', async ({page, request}, info) => {
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
@@ -15,15 +28,8 @@ test('results separate entrants and entries, filter and download a printable cer
   await page.route('**' + api + '/results', route => route.fulfill({json:{published:true, items}}));
   const pdf = Buffer.from('%PDF-1.4\n% test certificate\n%%EOF');
   await page.route('**' + api + '/certificate?format=a4', route => route.fulfill({contentType:'application/pdf',body:pdf}));
-  const { demoAccounts } = await (await request.get('/api/config')).json();
-  const account = demoAccounts[1];
-  const session = await (await request.post('/api/auth/login', {data:{identifier:account.id, password:account.pass}})).json();
-  await page.goto('/');
-  await page.evaluate(({session, path}) => {
-    window.__appTest.api.setToken(session.token);
-    window.__appTest.setUser(session.user);
-    window.__appTest.navigate(path);
-  }, {session,path});
+  await signIn(page, request);
+  await page.evaluate(route => window.__appTest.navigate(route), path);
   const board = page.locator('.g-results');
   await expect(board.locator('.entry')).toHaveCount(3);
   await expect(board.locator('[data-place="2"]')).toContainText('晨曦');
@@ -57,16 +63,57 @@ test('results separate entrants and entries, filter and download a printable cer
   await expect(page.locator('.f-contest')).toBeVisible();
   await page.goBack();
   await expect(board.locator('.entry')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
+test('account badge follows the callsign in the gallery, card details, profile and exchange request', async ({page, request}, info) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const cards = (await (await request.get('/api/cards?sort=popular&limit=24')).json()).items;
+  const session = await signIn(page, request);
   const target = cards.find(c => c.owner.id !== session.user.id && c.stock !== 0);
+  const owner = { ...target.owner, displayName: 'Operator', callSign: 'TEST2', contestAward: 2 };
+  await page.route('**/api/cards?*', route => route.fulfill({json:{
+    items: cards.slice(0, 3).map((card, i) => ({...card, owner: i < 2 ? owner : {...card.owner, callSign: owner.callSign}})),
+    page: 1, pages: 1, total: 3, limit: 12
+  }}));
+  await page.evaluate(() => window.__appTest.navigate('/explore'));
+  const grid = page.locator('.g-explore__grid');
+  await expect(grid.locator('.owner-line .owner-call + .g-award')).toHaveCount(2);
+  await expect(grid.locator('.qsl-tile-info > .g-award')).toHaveCount(0);
+  await expect(grid.locator('.g-award').first()).toHaveAttribute('title', /第一届QSLink杯QSL卡片设计大赛 · 亚军/);
+  const badge = grid.locator('.g-award').first();
+  await expect(badge.getByText('第一届QSLink杯', { exact:true })).toBeVisible();
+  await expect(badge.getByText('QSL卡片设计大赛', { exact:false })).toBeVisible();
+  await expect(badge.locator('strong')).toContainText('亚军');
+  expect(await badge.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= 34)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await grid.screenshot({path:info.outputPath('owner-badges.png')});
   await page.route('**/api/cards/' + target.id, async route => {
     const data = await (await route.fetch()).json();
-    await route.fulfill({json:{...data, card:{...data.card, contestAward:2, canApply:true, myExchange:null}}});
+    await route.fulfill({json:{...data, owner, card:{...data.card, owner, canApply:true, myExchange:null}}});
   });
   await page.evaluate(id => window.__appTest.navigate('/card/' + id), target.id);
-  await expect(page.locator('.g-detail .g-award').first()).toContainText('亚军');
+  const detailAward = page.locator('.g-detail__owner .owner-call + .g-award');
+  await expect(detailAward).toContainText('QSL卡片设计大赛 · 亚军');
+  expect(await detailAward.evaluate(el => {
+    const badge = el.getBoundingClientRect();
+    const call = el.previousElementSibling.getBoundingClientRect();
+    return badge.left >= call.right && badge.top < call.bottom && badge.bottom > call.top;
+  })).toBe(true);
+  await page.locator('.g-detail__owner').screenshot({path:info.outputPath('detail.png')});
+  await page.route('**/api/public/spaces/' + owner.uid + '*', async route => {
+    const data = await (await route.fetch()).json();
+    await route.fulfill({json:{...data, user:{...data.user, displayName:owner.displayName, callSign:owner.callSign, contestAward:2}}});
+  });
+  await page.locator('.g-detail__owner a').click();
+  await expect(page.locator('.g-space__name .g-space__call + .g-award')).toHaveAttribute('aria-label', /亚军/);
+  await expect(page.locator('.g-space__name .g-award')).toContainText('QSL卡片设计大赛 · 亚军');
+  await page.locator('.g-space__hero').screenshot({path:info.outputPath('profile.png')});
+  await page.goBack();
   await page.locator('[data-apply]').click();
   const modal = page.locator('.f-xreq-card');
-  await expect(modal.locator('.g-award')).toContainText('第一届QSLink杯QSL卡片设计大赛亚军');
+  await expect(modal.locator('.owner-line .owner-call + .g-award')).toHaveAttribute('aria-label', '第一届QSLink杯QSL卡片设计大赛 · 亚军');
   await modal.screenshot({path:info.outputPath('badge.png')});
   expect(errors).toEqual([]);
 });

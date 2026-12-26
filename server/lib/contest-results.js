@@ -32,6 +32,7 @@ async function manage(ctx) {
     }
     await db.client.query('INSERT INTO app_meta (key,value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value',
       [key, JSON.stringify(items)]);
+    await saveAwards(db, items);
     return { body: { count: items.length, publishAt, published: Date.now() >= Date.parse(publishAt) },
       afterCommit: () => console.info('[admin:contest]', { action: 'results.import', eventKey, actorId: admin.id }) };
   }
@@ -63,12 +64,31 @@ function certificate(ctx) {
   return { body: { number, username, callSign, title, userRank, total } };
 }
 
-function award(db, card) {
-  if (!published(db) || card.status !== 'approved') return undefined;
-  const work = db.data.contestWorks.find(w => w.cardId === card.id && w.eventKey === 'qsl-design-2026-11');
-  if (!visibleWork(db, work)) return undefined;
-  const winner = db.contestResults.find(r => r.id === work.id && r.number === work.number && r.best && r.userRank <= 3);
-  return winner?.userRank;
+// A deleted card loses its contestWorks.entryId. Capture the original account
+// once and retain that binding if the same results package is imported again.
+async function saveAwards(db, items) {
+  const awards = [];
+  for (const row of items) {
+    if (!row.best || ![1, 2, 3].includes(row.userRank)) continue;
+    const existing = db.contestAwards?.find(a => a.workId === row.id);
+    const work = db.find('contestWorks', w => w.eventKey === 'qsl-design-2026-11' &&
+      w.id === row.id && w.number === row.number);
+    const entry = work && db.find('contestEntries', e => e.id === work.entryId && e.eventKey === work.eventKey);
+    const userId = existing?.userId || entry?.userId;
+    if (userId) awards.push({ workId: row.id, userId, rank: row.userRank });
+  }
+  await db.client.query('INSERT INTO app_meta (key,value) VALUES ($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value',
+    ['contestAwards:qsl-design-2026-11', JSON.stringify(awards)]);
+  db.contestAwards = awards;
 }
 
-module.exports = { manage, publicResults, certificate, award };
+async function backfillAwards(db) {
+  if (db.contestResults?.length && !db.contestAwards) await saveAwards(db, db.contestResults);
+}
+
+function award(db, user) {
+  if (!published(db) || user?.status !== 'active') return undefined;
+  return db.contestAwards?.find(a => a.userId === user.id)?.rank;
+}
+
+module.exports = { manage, publicResults, certificate, award, backfillAwards };

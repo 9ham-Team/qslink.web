@@ -4,6 +4,7 @@ export interface ReceiptStats {
 }
 
 export interface PublicUserVue3 {
+  contestAward?: 1 | 2 | 3;
   receiptStats?: ReceiptStats;
   id?: string;
   uid: string;
@@ -17,7 +18,6 @@ export interface PublicUserVue3 {
 }
 
 export interface CardVue3 {
-  contestAward?: 1 | 2 | 3;
   id: string;
   title: string;
   callSign?: string;
@@ -153,6 +153,7 @@ export interface CardDetailServicesVue3 extends ServicesVue3 {
 }
 
 export interface AuthUserVue3 {
+  contestAward?: 1 | 2 | 3;
   id?: string;
   uid?: string;
   username?: string;
@@ -276,7 +277,6 @@ export interface ContactLogSummaryVue3 {
 }
 
 export interface ExchangeCardBriefVue3 {
-  contestAward?: 1 | 2 | 3;
   id: string;
   title?: string;
   callSign?: string;

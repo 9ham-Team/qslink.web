@@ -49,6 +49,7 @@ function publicUser(db, user) {
   return {
     id: user.id,
     uid: user.uid,
+    contestAward: award(db, user),
     username: user.username,
     displayName: user.displayName,
     callSign: user.callSign || '',
@@ -109,6 +110,7 @@ function cardOwner(db, card) {
   return {
     id: owner.id,
     uid: owner.uid,
+    contestAward: award(db, owner),
     username: owner.username,
     displayName: owner.displayName,
     callSign: owner.callSign || '',
@@ -150,7 +152,6 @@ function cardPublic(db, card, viewer, options = {}) {
   }
   const result = {
     id: card.id,
-    contestAward: award(db, card),
     title: card.title,
     callSign: card.callSign || '',
     band: card.band,
@@ -219,7 +220,6 @@ function exchangeCardBrief(db, card) {
   if (!card) return null;
   return {
     id: card.id,
-    contestAward: award(db, card),
     title: card.title,
     callSign: card.callSign || '',
     ratio: card.ratio,
@@ -229,11 +229,12 @@ function exchangeCardBrief(db, card) {
   };
 }
 
-function exchangeUserBrief(user, stats) {
+function exchangeUserBrief(db, user, stats) {
   if (!user) return null;
   return {
     id: user.id,
     receiptStats: stats(user.id),
+    contestAward: award(db, user),
     username: user.username,
     displayName: user.displayName,
     callSign: user.callSign || '',
@@ -279,8 +280,8 @@ function exchangeItem(db, exchange, viewer, stats = receiptStats(db)) {
     preferredCard: preferred && preferred.ownerId === exchange.fromUserId && preferred.status === 'approved' && preferredOwner && preferredOwner.status !== 'banned'
       ? exchangeCardBrief(db, preferred) : null,
     ...receiptView(exchange, direction, direction === 'outgoing' ? toUser : fromUser),
-    fromUser: exchangeUserBrief(fromUser, stats),
-    toUser: exchangeUserBrief(toUser, stats),
+    fromUser: exchangeUserBrief(db, fromUser, stats),
+    toUser: exchangeUserBrief(db, toUser, stats),
     fromAddress: addressesVisible ? exchange.fromAddress || null : null,
     toAddress: addressesVisible ? (toUser && toUser.address ? toUser.address : null) : null,
   };

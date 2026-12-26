@@ -260,7 +260,6 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
-            <ContestAward v-if="card.contestAward" :rank="card.contestAward" :t="t" />
             <h1 class="g-share__title">{{ card.title || t('未命名卡片') }}</h1>
 
             <div class="g-share__owner">
@@ -268,6 +267,7 @@ onBeforeUnmount(() => {
                 <AvatarVue3 :user="ownerData" :size="26" />
                 <span class="owner-name">{{ ownerData.displayName || ownerData.username || t('未知火腿') }}</span>
                 <b v-if="ownerData.callSign" class="owner-call">{{ ownerData.callSign }}</b>
+                <ContestAward :rank="ownerData.contestAward" :t="t" />
               </span>
               <span class="g-share__date">{{ services.timeAgo(card.createdAt) + t('分享') }}</span>
             </div>
