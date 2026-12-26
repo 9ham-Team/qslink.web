@@ -128,6 +128,7 @@ class UnitOfWork {
     }
     const meta = (await this.client.query('SELECT key,value FROM app_meta'))
       .rows;
+    this.contestAwards = meta.find(row => row.key === 'contestAwards:qsl-design-2026-11')?.value;
     this.contestResults = meta.find(row => row.key === 'contestResults:qsl-design-2026-11')?.value;
     this.initialized = meta.some(
       (row) => row.key === 'initialized' && row.value === true,

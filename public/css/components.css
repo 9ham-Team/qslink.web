@@ -393,6 +393,10 @@
 .qsl-tile-title:hover { color: var(--brand-deep); }
 .qsl-tile-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .qsl-tile-tags { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+:is(.qsl-tile-meta, .f-xreq-owner, .g-detail__owner, .g-share__owner):has(.g-award) { container-type: inline-size; }
+:is(.g-detail__owner, .g-share__owner):has(.g-award) { gap: 5px 8px; }
+.owner-line:has(.g-award) { max-width: 100%; gap: 4px 5px; flex-wrap: wrap; }
+.owner-line:has(.g-award) .owner-call { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .owner-line { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .owner-name { font-size: 12.8px; color: var(--ink-2); font-weight: 600; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .owner-call { font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }

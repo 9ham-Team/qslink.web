@@ -4,6 +4,7 @@ const { notFound } = require('../errors');
 const { parsePagination, parseEnum } = require('../validate');
 const { paginate } = require('../db');
 const { receiptStats } = require('../exchange-receipts');
+const { award } = require('../contest-results');
 const { cardPublic } = require('../serialize');
 
 async function space(ctx) {
@@ -24,6 +25,7 @@ async function space(ctx) {
   return { body: {
     // Explicit allowlist: the same public profile for guests, members and the owner.
     user: {
+      contestAward: award(ctx.db, owner),
       uid: owner.uid, displayName: owner.displayName, callSign: owner.callSign || '',
       bio: owner.bio || '', avatarColor: owner.avatarColor, joinedAt: owner.createdAt,
       stats: { cards: cards.length, likesReceived },

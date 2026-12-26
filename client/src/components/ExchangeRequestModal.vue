@@ -348,7 +348,6 @@ onBeforeUnmount(() => {
         <div class="f-xreq-card-info">
           <span class="f-xreq-eyebrow"><IconVue3 name="send" :size="13" /> APPLY TO EXCHANGE</span>
           <b class="f-xreq-title">{{ card.title || t('未命名卡片') }}</b>
-          <ContestAward v-if="card.contestAward" :rank="card.contestAward" :t="t" />
           <span class="f-xreq-card-meta">{{ services.ratioLabel(card.ratio || { w: 3, h: 2 }) }}</span>
           <ReceiptStats :stats="ownerUser?.receiptStats" :t="t" />
           <span v-if="ownerUser" class="f-xreq-owner">
@@ -356,6 +355,7 @@ onBeforeUnmount(() => {
               <AvatarVue3 :user="ownerUser" :size="20" />
               <span class="owner-name">{{ displayNameVue3(ownerUser, t) }}</span>
               <span v-if="ownerUser.callSign" class="owner-call mono">{{ ownerUser.callSign }}</span>
+              <ContestAward :rank="ownerUser.contestAward" :t="t" />
             </span>
           </span>
         </div>

@@ -580,6 +580,7 @@ async function start({ mailTransport, exchangeMailTransport, cardReviewMailTrans
             );
         }
         await contestVoting.cleanup(unit);
+        await require('./lib/contest-results').backfillAwards(unit);
         if (config.production) assertProductionData(unit);
         if (!unit.initialized) {
           if (config.demo) {

@@ -95,10 +95,10 @@ async function like(event: MouseEvent) {
     </div>
     <div class="qsl-tile-info">
       <a class="qsl-tile-title" :href="'/card/' + card.id" data-link>{{ card.title || services.t('未命名卡片') }}</a>
-      <ContestAward v-if="card.contestAward" :rank="card.contestAward" :t="services.t" />
       <div class="qsl-tile-meta"><span class="owner-line"><AvatarVue3 :user="card.owner" :size="26" />
         <span class="owner-name">{{ card.owner.displayName || card.owner.username || services.t('未知用户') }}</span>
         <b v-if="card.owner.callSign" class="owner-call">{{ card.owner.callSign }}</b>
+        <ContestAward :rank="card.owner.contestAward" :t="services.t" />
       </span></div>
       <p class="hint">{{ card.stock == null ? services.t('库存未设置') : card.stock === 0 ? services.t('暂无库存') : services.t('剩余') + ' ' + card.stock + ' ' + services.t('张') }}</p>
     </div>

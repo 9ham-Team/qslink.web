@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContestAward from '../components/ContestAward.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
 import CardTileVue3 from '../components/CardTile.vue';
@@ -347,7 +348,7 @@ onBeforeUnmount(() => {
         <span class="f-dash-avatar"><AvatarVue3 :user="avatarUser" :size="64" /></span>
         <span class="f-dash-user-info">
           <b>{{ displayName }}</b>
-          <span class="mono">{{ currentUser.callSign || services.t('未填写呼号') }}</span>
+          <span class="mono">{{ currentUser.callSign || services.t('未填写呼号') }} <ContestAward :rank="currentUser.contestAward" :t="services.t" /></span>
           <small v-if="currentUser.joinedAt">
             <IconVue3 name="calendar" :size="12" /> {{ services.formatDate(currentUser.joinedAt) }} {{ services.t('加入') }}
           </small>
@@ -517,6 +518,7 @@ onBeforeUnmount(() => {
                     <span class="f-req-name">
                       {{ ex.fromUser?.displayName || ex.fromUser?.username || services.t('未知用户') }}
                       <b class="f-req-call mono">{{ ex.fromUser?.callSign || '' }}</b>
+                      <ContestAward :rank="ex.fromUser?.contestAward" :t="services.t" />
                     </span>
                     <span class="f-req-desc">
                       {{ services.t('想交换你的卡片「') }}{{ ex.card?.title || services.t('未命名卡片') }}」

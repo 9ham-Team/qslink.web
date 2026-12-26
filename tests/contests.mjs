@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { fixture } from './helpers/database.mjs';
 import { withLegalConsent } from './helpers/legal.mjs';
+import serialize from '../server/lib/serialize.js';
 import finalResults from '../server/lib/contest-results.js';
 import contests from '../server/lib/api/contests.js';
 import cards from '../server/lib/api/cards.js';
@@ -216,23 +217,34 @@ async function testContestVoting() {
     }
     const ids = works.map(work => work.id);
     assert.equal(ids.length, 6);
-    await f.db.transaction(unit => {
-      const ctx = { db: unit, params: { eventKey }, user: null };
+    await f.db.transaction(async unit => {
       unit.contestResults = works.map(({ id, number }, i) => ({
         id, number, workRank: i + 1, userRank: [1, 1, 10, 10, 11, 11][i], best: i % 2 === 0,
         ai: 20, judges: 45, votes: 18 - i, total: 83 - i
       }));
+      await unit.client.query('INSERT INTO app_meta(key,value) VALUES ($1,$2::jsonb)',
+        ['contestResults:' + eventKey, JSON.stringify(unit.contestResults)]);
+      await finalResults.backfillAwards(unit);
+    }, { write: true });
+    await f.db.transaction(unit => {
+      const ctx = { db: unit, params: { eventKey }, user: null };
+      const author = unit.data.users.find(u => u.id === 'author');
+      const other = unit.data.users.find(u => u.id === 'author2');
       const clock = Date.now;
       try {
         Date.now = () => Date.parse('2026-12-24T15:59:59.999Z');
         const card = unit.data.cards.find(c => c.id === 'work1');
         assert.deepEqual(finalResults.publicResults(ctx).body.items, []);
-        assert.equal(finalResults.award(unit, card), undefined);
-        ctx.user = unit.data.users.find(u => u.id === 'author');
+        assert.equal(serialize.publicUser(unit, author).contestAward, undefined);
+        ctx.user = author;
         assert.throws(() => finalResults.certificate(ctx), e => e.status === 404);
         Date.now = () => Date.parse('2026-12-24T16:00:00Z');
-        assert.equal(finalResults.award(unit, card), 1);
-        assert.equal(finalResults.award(unit, unit.data.cards.find(c => c.id === 'work2')), undefined);
+        const secondCard = unit.data.cards.find(c => c.id === 'work2');
+        assert.equal(serialize.publicUser(unit, author).contestAward, 1);
+        assert.equal(serialize.cardPublic(unit, card).contestAward, undefined);
+        assert.equal(serialize.cardPublic(unit, secondCard).owner.contestAward, 1);
+        author.callSign = other.callSign = 'SAME';
+        assert.equal(serialize.publicUser(unit, other).contestAward, undefined);
         assert.equal(finalResults.certificate(ctx).body.number, works[0].number);
         ctx.user = unit.data.users.find(u => u.id === 'author2');
         assert.equal(finalResults.certificate(ctx).body.userRank, 10);
@@ -245,7 +257,10 @@ async function testContestVoting() {
         assert.equal(board.items.length, 5);
         assert.equal(board.items[0].workRank, 2);
         assert.ok(!JSON.stringify(board).includes(privateEmail));
-        assert.equal(finalResults.award(unit, card), undefined);
+        database.cascadeDeleteCard(unit, card.id);
+        assert.equal(serialize.cardPublic(unit, secondCard).owner.contestAward, 1);
+        author.status = 'banned';
+        assert.equal(serialize.publicUser(unit, author).contestAward, undefined);
       } finally { Date.now = clock; }
     });
     await rejects(call('PUT', '/api/admin/contests/:eventKey/results', { body: {} }), 403);

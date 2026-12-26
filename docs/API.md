@@ -414,11 +414,11 @@ query：`status`、`page`、`limit`。→ 分页列表（ExchangeItem，含双�
 1. 本地执行 `node tools/prepare-contest-results.mjs "<修订版.xlsx>"`。按“综合得分”和“用户排名”两张表交叉核对分数、作品与账号名次，生成 `data/qsl-design-2026-11-results.json`。原表及 JSON 不纳入源码、前端构建或静态资源。脚本输出的 SHA-256 是 `items` 序列化摘要；若变更榜单，需重新核对并同步更新 `server/lib/contest-results.js` 中的摘要。
 2. 管理员进入赛事后台的“成绩公示”，选择本届前十名奖状原始 ZIP，点击“导入奖状 ZIP”。浏览器按名次和格式逐份读取原件，共 50 份，忽略总览、名单和说明。`GET /api/admin/contests/:eventKey/certificates` 返回待传清单 `{missing:[{rank,format}]}`，同路径 PUT 提交 `{rank,format,content}`（原件 Base64）。服务端用 `server/lib/certificate-hashes.json` 逐文件验证 SHA-256，将原件原子写入 `QSL_DATA_DIR/certificates/qsl-design-2026-11/`，不放入公开 uploads。中断后重新选择 ZIP 可补传。备份应包含该目录。更换奖状需同步核对名单及更新相应摘要。
 3. 确认奖状显示 50/50 后，选择生成的 JSON，点击“导入成绩”。`GET /api/admin/contests/:eventKey/results` 查询状态；同路径 PUT 接收 `{eventKey, items}`，只接受核对通过的完整数据集（400），逐项核对本站作品 ID 和编号（不匹配 409），事务写入 PostgreSQL `app_meta`，重复导入同一文件幂等。返回 `{count,publishAt,published}`。不修改评委原始记录、投票或报名，无表结构变更。
-4. 北京时间 2026-12-25 00:00 前不公开，之后才导入则立即公开。公示后复核用户榜、作品榜、前三名代表作和获奖账号的下载入口。
+4. 北京时间 2026-12-25 00:00 前不公开，之后才导入则立即公开。公示后复核用户榜、作品榜、前三名用户徽章和获奖账号的下载入口。
 
 - `GET /api/contests/:eventKey/results` 匿名可读，返回 `{publishAt,published,items}`。未导入或未到时返回空数组。每项含 `id,number,title,frontImage,username,callSign,mine,workRank,userRank,best,ai,judges,votes,total`。最后四项分别为 AI 总分（30）、评委总分（50）、投票总分（20）与综合评分（100）。`best` 标记账号最高分代表作。修订表采用同分并列，保留表内两套原始名次。只关联当前公开作品，不返回原始评语、单项评委分或联系方式；隐藏作品后其他名次不递补。
 - `GET /api/contests/:eventKey/certificate?format=a4` 只凭当前登录账号确定获奖作品，未登录 401；未公开、无可见获奖作品或用户排名不在前十返回 404。返回原件附件，禁止缓存。格式有 `a4`（默认 PDF）、`png`（300 dpi）、`print`（出血 3 mm PDF）、`web`（JPG）、`preview`（预览 PNG）。未知格式、原件缺失或校验失败返回 404。请求不接受其他账号或名次作为选取依据。
-- `CardPublic`、`CardDetail` 与换卡卡片摘要可含 `contestAward: 1 | 2 | 3`，仅公示后仍公开的前三名代表作返回，无到期时间。
+- `UserPublic`、公开主页 `user`、卡片 `owner` 及换卡双方 `fromUser` / `toUser` 可含 `contestAward: 1 | 2 | 3`。公示后按前三名获奖账号 ID 返回，不按呼号匹配。删除或隐藏代表作不影响账号徽章，禁用账号不显示。卡片及换卡卡片摘要本身不再携带该字段。
 
 ### GET /api/contests/:eventKey
 

@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
   >
     <p class="modal-text">
       <ReceiptStats :stats="exchange.fromUser?.receiptStats" :t="services.t" /><br>
-      {{ services.t('申请者：') }}{{ personLabelVue3(exchange.fromUser, services.t) }}{{ services.t('。请选择希望收到的卡片，也可以保持“无所谓”。确认同意后，双方寄送地址将互相可见。') }}
+      {{ services.t('申请者：') }}{{ personLabelVue3(exchange.fromUser, services.t) }} <ContestAward :rank="exchange.fromUser?.contestAward" :t="services.t" />{{ services.t('。请选择希望收到的卡片，也可以保持“无所谓”。确认同意后，双方寄送地址将互相可见。') }}
       <span v-if="exchange.receiptPolicy">{{ services.t('同意交换后，双方的换卡统计将公开更新。满 30 天仍有人未签收，系统会邮件提醒未签收方，并向双方显示彼此的注册邮箱，直至双方签收。') }}</span>
     </p>
 
@@ -286,7 +286,6 @@ onBeforeUnmount(() => {
           <IconVue3 v-else name="cards" :size="40" />
         </span>
         <span class="f-ex-choice__name">{{ card.title || services.t('未命名卡片') }}</span>
-        <span v-if="card.contestAward" style="display:block;padding-right:20px"><ContestAward :rank="card.contestAward" :t="services.t" /></span>
         <span class="f-ex-choice__check" aria-hidden="true"><IconVue3 name="check" :size="16" /></span>
       </label>
     </div>

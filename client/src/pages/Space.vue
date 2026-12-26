@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContestAward from '../components/ContestAward.vue';
 import ReceiptStats from '../components/ReceiptStats.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import AvatarVue3 from '../components/Avatar.vue';
@@ -76,7 +77,11 @@ onBeforeUnmount(() => {
     <template v-else-if="profile">
       <nav class="g-crumbs" :aria-label="t('面包屑')"><a href="/explore" data-link>{{ t('卡片广场') }}</a><span>/</span><span>{{ t('个人主页') }}</span></nav>
       <section class="g-space__hero"><div class="g-space__identity"><AvatarVue3 :user="profile.user" :size="48" /><div>
-        <div class="g-space__name"><h1>{{ profile.user.displayName || t('火腿') }}</h1><span v-if="profile.user.callSign" class="g-space__call mono">{{ profile.user.callSign }}</span></div>
+        <div class="g-space__name">
+          <h1>{{ profile.user.displayName || t('火腿') }}</h1>
+          <span v-if="profile.user.callSign" class="g-space__call mono">{{ profile.user.callSign }}</span>
+          <ContestAward :rank="profile.user.contestAward" :t="t" />
+        </div>
         <p id="space-bio" class="g-space__bio" :class="{ 'is-collapsed': collapsible && !expanded }">{{ bio }}</p>
         <button v-if="collapsible" class="g-space__bio-toggle" type="button" :aria-expanded="expanded" aria-controls="space-bio" @click="expanded = !expanded">{{ expanded ? t('收起简介') : t('展开简介') }}</button>
       </div></div></section>

@@ -4,7 +4,7 @@ import CardStockDialogVue3 from '../components/CardStockDialog.vue';
 import CardTileVue3 from '../components/CardTile.vue';
 import DialogVue3 from '../components/Dialog.vue';
 import IconVue3 from '../components/Icon.vue';
-import type { CardManageServicesVue3, CardVue3, MyCardItemVue3, RouteContextVue3 } from '../contracts';
+import type { AuthUserVue3, CardManageServicesVue3, CardVue3, MyCardItemVue3, RouteContextVue3 } from '../contracts';
 import { cardUserKeyVue3 } from '../card-manage-utils';
 
 const props = defineProps<{
@@ -70,7 +70,7 @@ function statusTone(status?: string): string {
 
 function tileCard(card: MyCardItemVue3): CardVue3 {
   if (card.owner && card.owner.uid) return card;
-  const user = props.services.user() as { uid?: string; username?: string; displayName?: string; callSign?: string; avatarColor?: string } | null;
+  const user = props.services.user() as AuthUserVue3 | null;
   return {
     ...card,
     owner: {
@@ -79,6 +79,7 @@ function tileCard(card: MyCardItemVue3): CardVue3 {
       displayName: user?.displayName,
       callSign: card.callSign || user?.callSign,
       avatarColor: user?.avatarColor,
+      contestAward: user?.contestAward,
       joinedAt: '',
       stats: { cards: 0, likesReceived: 0 },
     },
