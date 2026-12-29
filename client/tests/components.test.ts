@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import SpaceVue3 from '../src/pages/Space.vue';
 import Card3DViewerVue3 from '../src/components/Card3DViewer.vue';
 import CardTileVue3 from '../src/components/CardTile.vue';
+import ContestAward from '../src/components/ContestAward.vue';
 import RoutePage from '../src/components/RoutePage.vue';
 import { createRouter,createMemoryHistory } from 'vue-router';
 import { defineComponent,onMounted } from 'vue';
@@ -161,4 +162,25 @@ it('retains like feedback and clears its timer on unmount — vue3', async () =>
     wrapper.unmount();
     expect(vi.getTimerCount()).toBe(0);
   } finally { vi.useRealTimers(); }
+});
+
+it('removes badge background only for champion and third place in explore variant', () => {
+  const { service } = services();
+  for (const rank of [1, 2, 3] as const) {
+    const exploreTile = mount(CardTileVue3, {
+      props: { card: { ...card('e' + rank), owner: { ...user, contestAward: rank } }, services: service, awardVariant: 'explore' },
+    });
+    expect(exploreTile.find('.g-award').classes().includes('g-award--frameless')).toBe(rank === 1 || rank === 3);
+    exploreTile.unmount();
+
+    const defaultTile = mount(CardTileVue3, {
+      props: { card: { ...card('d' + rank), owner: { ...user, contestAward: rank } }, services: service },
+    });
+    expect(defaultTile.find('.g-award').classes()).not.toContain('g-award--frameless');
+    defaultTile.unmount();
+
+    const badge = mount(ContestAward, { props: { rank, t: service.t } });
+    expect(badge.find('.g-award').classes()).not.toContain('g-award--frameless');
+    badge.unmount();
+  }
 });

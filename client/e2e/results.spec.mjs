@@ -73,13 +73,17 @@ test('account badge follows the callsign in the gallery, card details, profile a
   const session = await signIn(page, request);
   const target = cards.find(c => c.owner.id !== session.user.id && c.stock !== 0);
   const owner = { ...target.owner, displayName: 'Operator', callSign: 'TEST2', contestAward: 2 };
+  const exploreRanks = [2, 1, 3];
   await page.route('**/api/cards?*', route => route.fulfill({json:{
-    items: cards.slice(0, 3).map((card, i) => ({...card, owner: i < 2 ? owner : {...card.owner, callSign: owner.callSign}})),
+    items: cards.slice(0, 3).map((card, i) => ({
+      ...card,
+      owner: { ...owner, callSign: 'TEST' + exploreRanks[i], contestAward: exploreRanks[i] },
+    })),
     page: 1, pages: 1, total: 3, limit: 12
   }}));
   await page.evaluate(() => window.__appTest.navigate('/explore'));
   const grid = page.locator('.g-explore__grid');
-  await expect(grid.locator('.owner-line .owner-call + .g-award')).toHaveCount(2);
+  await expect(grid.locator('.owner-line .owner-call + .g-award')).toHaveCount(3);
   await expect(grid.locator('.qsl-tile-info > .g-award')).toHaveCount(0);
   await expect(grid.locator('.g-award').first()).toHaveAttribute('title', /第一届QSLink杯QSL卡片设计大赛 · 亚军/);
   const badge = grid.locator('.g-award').first();
@@ -87,6 +91,16 @@ test('account badge follows the callsign in the gallery, card details, profile a
   await expect(badge.getByText('QSL卡片设计大赛', { exact:false })).toBeVisible();
   await expect(badge.locator('strong')).toContainText('亚军');
   expect(await badge.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= 34)).toBe(true);
+  const rankStyles = await Promise.all([1, 2, 3].map(r =>
+    grid.locator(`.g-award[data-rank="${r}"]`).evaluate(el => {
+      const s = getComputedStyle(el);
+      return { backgroundColor: s.backgroundColor, color: s.color };
+    }),
+  ));
+  expect(rankStyles[0]).toEqual({ backgroundColor: 'rgba(0, 0, 0, 0)', color: 'rgb(139, 83, 5)' });
+  expect(rankStyles[1].backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(rankStyles[1].color).toBe('rgb(65, 90, 118)');
+  expect(rankStyles[2]).toEqual({ backgroundColor: 'rgba(0, 0, 0, 0)', color: 'rgb(143, 70, 37)' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await grid.screenshot({path:info.outputPath('owner-badges.png')});
   await page.route('**/api/cards/' + target.id, async route => {
@@ -104,11 +118,24 @@ test('account badge follows the callsign in the gallery, card details, profile a
   await page.locator('.g-detail__owner').screenshot({path:info.outputPath('detail.png')});
   await page.route('**/api/public/spaces/' + owner.uid + '*', async route => {
     const data = await (await route.fetch()).json();
-    await route.fulfill({json:{...data, user:{...data.user, displayName:owner.displayName, callSign:owner.callSign, contestAward:2}}});
+    const spaceCards = (data.cards?.items || []).map((card, i) => ({
+      ...card,
+      owner: { ...card.owner, displayName: owner.displayName, callSign: owner.callSign, contestAward: i === 0 ? 1 : 3 },
+    }));
+    await route.fulfill({json:{
+      ...data,
+      user:{...data.user, displayName:owner.displayName, callSign:owner.callSign, contestAward:2},
+      cards: data.cards ? { ...data.cards, items: spaceCards } : data.cards,
+    }});
   });
   await page.locator('.g-detail__owner a').click();
   await expect(page.locator('.g-space__name .g-space__call + .g-award')).toHaveAttribute('aria-label', /亚军/);
   await expect(page.locator('.g-space__name .g-award')).toContainText('QSL卡片设计大赛 · 亚军');
+  expect(await page.locator('.g-space__name .g-award').evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  if (await page.locator('.g-space__grid .g-award').count() > 0) {
+    const spaceCardBgs = await page.locator('.g-space__grid .g-award').evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor));
+    for (const bg of spaceCardBgs) expect(bg).not.toBe('rgba(0, 0, 0, 0)');
+  }
   await page.locator('.g-space__hero').screenshot({path:info.outputPath('profile.png')});
   await page.goBack();
   await page.locator('[data-apply]').click();
