@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
         <p>{{ filters.callSign ? t('检查一下呼号是否填写正确，或者换个呼号试试，也许那位火腿还没上传卡片。') : t('还没有已审核通过的卡片，成为第一个分享 QSL 卡片的人吧。') }}</p>
         <button class="btn btn-primary" type="button" @click="filters.callSign ? clearSearch(true) : upload()">{{ filters.callSign ? t('清空搜索') : t('上传我的卡片') }}</button>
       </div></div>
-      <template v-else><CardTileVue3 v-for="card in cards" :key="card.id" :card="card" :services="services" @liked="liked" /></template>
+      <template v-else><CardTileVue3 v-for="card in cards" :key="card.id" :card="card" :services="services" award-variant="explore" @liked="liked" /></template>
     </div>
     <div v-if="error && cards.length && !busy" class="g-error-panel" role="status"><p>{{ error.message || t('卡片加载失败') }}</p><button class="btn btn-primary" type="button" @click="load()">{{ t('重新加载') }}</button></div>
     <InfiniteCardsVue3 :visible="hasMore && !!cards.length" :enabled="loaded && autoArmed && !restoring && !unverified" :loading="busy" :failed="!!error" :t="t" @load="load()" />

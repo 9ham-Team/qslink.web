@@ -5,7 +5,10 @@ import AvatarVue3 from './Avatar.vue';
 import type { CardVue3, ServicesVue3 } from '../contracts';
 import { usePointerTiltVue3 } from '../composables/use-pointer-tilt';
 
-const props = withDefaults(defineProps<{ card: CardVue3; services: ServicesVue3; showStatus?: boolean }>(), { showStatus: false });
+const props = withDefaults(
+  defineProps<{ card: CardVue3; services: ServicesVue3; showStatus?: boolean; awardVariant?: 'default' | 'explore' }>(),
+  { showStatus: false, awardVariant: 'default' },
+);
 const STATUS_MAP: Record<string, { text: string; tone: string }> = {
   pending: { text: '审核中', tone: 'amber' },
   approved: { text: '已通过', tone: 'mint' },
@@ -98,7 +101,7 @@ async function like(event: MouseEvent) {
       <div class="qsl-tile-meta"><span class="owner-line"><AvatarVue3 :user="card.owner" :size="26" />
         <span class="owner-name">{{ card.owner.displayName || card.owner.username || services.t('未知用户') }}</span>
         <b v-if="card.owner.callSign" class="owner-call">{{ card.owner.callSign }}</b>
-        <ContestAward :rank="card.owner.contestAward" :t="services.t" />
+        <ContestAward :rank="card.owner.contestAward" :t="services.t" :variant="awardVariant" />
       </span></div>
       <p class="hint">{{ card.stock == null ? services.t('库存未设置') : card.stock === 0 ? services.t('暂无库存') : services.t('剩余') + ' ' + card.stock + ' ' + services.t('张') }}</p>
     </div>
